@@ -5,6 +5,15 @@ import { auth } from '@/auth';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
+  // handleUpload() reads BLOB_READ_WRITE_TOKEN from process.env. If this
+  // project's Blob store uses a suffixed name, map it to the expected name.
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    const alternative = Object.entries(process.env).find(
+      ([key, value]) => key.startsWith('BLOB_READ_WRITE_TOKEN_') && value
+    );
+    if (alternative) process.env.BLOB_READ_WRITE_TOKEN = alternative[1];
+  }
+
   const body = (await request.json()) as HandleUploadBody;
 
   try {

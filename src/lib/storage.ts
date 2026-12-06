@@ -26,7 +26,15 @@ export function usesCloudStorage(): boolean {
 }
 
 function blobToken(): string {
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  let token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  if (!token) {
+    // Vercel names the variable differently when more than one Blob store is
+    // connected (BLOB_READ_WRITE_TOKEN_<STORE_NAME>). Accept either form.
+    const alternative = Object.entries(process.env).find(
+      ([key, value]) => key.startsWith('BLOB_READ_WRITE_TOKEN_') && value
+    );
+    token = alternative?.[1]?.trim();
+  }
   if (!token) {
     throw new Error('BLOB_READ_WRITE_TOKEN is not configured. Enable Vercel Blob and add the token.');
   }
