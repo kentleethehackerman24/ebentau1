@@ -52,13 +52,28 @@ export async function storeUpload(
   const bytes = Buffer.isBuffer(data) ? Buffer.from(data) : Buffer.from(data);
 
   if (usesCloudStorage()) {
-    const { url } = await put(`${folder}/${fileName}`, bytes, {
-      access,
+    const options = {
       contentType,
       token: blobToken(),
       addRandomSuffix: false,
-    });
-    return url;
+    } as const;
+    try {
+      const { url } = await put(`${folder}/${fileName}`, bytes, { ...options, access });
+      return url;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // Vercel Blob stores are either public or private. If the store type
+      // doesn't match the requested access, retry with the other mode.
+      if (msg.includes('Cannot use public access on a private store')) {
+        const { url } = await put(`${folder}/${fileName}`, bytes, { ...options, access: 'private' });
+        return url;
+      }
+      if (msg.includes('Cannot use private access on a public store')) {
+        const { url } = await put(`${folder}/${fileName}`, bytes, { ...options, access: 'public' });
+        return url;
+      }
+      throw err;
+    }
   }
 
   const root = access === 'private'
