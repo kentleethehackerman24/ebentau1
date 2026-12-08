@@ -411,3 +411,13 @@
     animation: trust-bar-grow 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
+
+/* Global action feedback */
+button:disabled,
+[aria-busy=""true""] {
+  cursor: not-allowed;
+}
+
+button[aria-busy=""true""] {
+  opacity: 0.8;
+}

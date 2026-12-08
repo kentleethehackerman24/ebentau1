@@ -7,6 +7,7 @@ import Footer from './Footer';
 import AccountStatusGuard from './AccountStatusGuard';
 import AuthThemeGuard from './AuthThemeGuard';
 import LiveProfileSync from './LiveProfileSync';
+import NavigationProgress from './NavigationProgress';
 
 // Full-screen pages still keep the navbar but hide the footer.
 const NO_FOOTER_PATHS = ['/assistant', '/messages'];
@@ -34,6 +35,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   if (isAuthScreen) {
     return (
       <>
+        <NavigationProgress />
         <AuthThemeGuard />
         <LiveProfileSync />
         <AccountStatusGuard />
@@ -44,6 +46,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <NavigationProgress />
       <LiveProfileSync />
       <AccountStatusGuard />
       <Navbar />
