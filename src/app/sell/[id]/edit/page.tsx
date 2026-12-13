@@ -387,7 +387,7 @@ export default function EditListingPage() {
           </Link>
           <div>
             <h1 className="font-display text-2xl font-black text-[#0c1f13]">Edit Listing</h1>
-            <p className="text-sm text-[#4b7a5e]">Changes to item details are reviewed by an admin before going live again</p>
+            <p className="text-sm text-[#4b7a5e]">Price changes apply immediately. Changes to title, photos, or description are reviewed by an admin before going live again.</p>
           </div>
         </div>
 
@@ -729,8 +729,9 @@ export default function EditListingPage() {
               {currentStatus === 'REMOVED' && <option value="REMOVED">Removed</option>}
             </select>
             <p className="mt-1 text-[11px] text-[#4b7a5e]">
-              Draft, Hidden, and Sold Out keep your listing off the marketplace. Saving any change to
-              the item details sends it back to the admin review queue.
+              Draft, Hidden, and Sold Out keep your listing off the marketplace. Saving title, photo,
+              or description changes sends it back to the admin review queue; price-only updates apply
+              immediately.
             </p>
           </div>
 

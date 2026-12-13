@@ -359,7 +359,9 @@ export default async function MarketplaceDetailPage({
               </div>
               {!isOwner && (
                 <Link
-                  href={`/messages?userId=${listing.seller.id}`}
+                  href={`/messages?userId=${listing.seller.id}&listingId=${listing.id}&draft=${encodeURIComponent(
+                    `Hi! Is "${listing.title}" still available?`
+                  )}`}
                   className="px-4 py-2 rounded-xl bg-[#16a34a] text-white text-sm font-semibold hover:bg-[#15803d] shadow-sm transition-colors flex items-center gap-2"
                 >
                   <MessageSquare className="w-4 h-4" />

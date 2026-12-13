@@ -164,6 +164,26 @@ export async function POST(request: NextRequest) {
     // No first message yet — hand back an unsaved draft. Nothing is written
     // to the database until the user actually sends something.
     if (!initialMessage && !firstMediaFile) {
+      // Attach the item the buyer clicked so the chat can show a listing card
+      // and prefill a question about that exact item.
+      const listingSummary = listingId
+        ? await prisma.listing.findUnique({
+            where: { id: listingId },
+            select: {
+              id: true,
+              title: true,
+              priceCentavos: true,
+              status: true,
+              type: true,
+              media: {
+                select: { url: true, kind: true },
+                orderBy: { order: 'asc' },
+                take: 1,
+              },
+            },
+          })
+        : null;
+
       return NextResponse.json({
         conversation: {
           id: `draft-${crypto.randomUUID()}`,
@@ -177,6 +197,7 @@ export async function POST(request: NextRequest) {
           participantId,
           listingId: listingId ?? null,
           orderId: orderId ?? null,
+          listing: listingSummary,
         },
       });
     }

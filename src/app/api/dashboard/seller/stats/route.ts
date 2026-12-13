@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
     const userId = (session.user as any).id;
 
-    const [totalListings, activeListings, pendingReviewListings, totalSales, totalViews, revenueResult, trustScore] = await Promise.all([
+    const [totalListings, activeListings, pendingReviewListings, totalSales, totalViews, totalSaves, revenueResult, trustScore] = await Promise.all([
       prisma.listing.count({ where: { sellerId: userId } }),
       prisma.listing.count({ where: { sellerId: userId, status: 'ACTIVE' } }),
       prisma.listing.count({ where: { sellerId: userId, status: 'PENDING_REVIEW' } }),
@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
         where: { listing: { sellerId: userId }, order: { status: { in: ['COMPLETED', 'DELIVERED'] } } },
       }),
       prisma.listing.aggregate({ where: { sellerId: userId }, _sum: { views: true } }),
+      prisma.favorite.count({ where: { listing: { sellerId: userId } } }),
       prisma.order.aggregate({
         where: { sellerId: userId, status: { in: ['COMPLETED', 'DELIVERED'] } },
         _sum: { totalCentavos: true },
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest) {
       pendingReviewListings,
       totalSales,
       totalViews: totalViews._sum.views || 0,
+      totalSaves,
       totalRevenue: revenueResult._sum.totalCentavos || 0,
       avgTrustScore: trustScore?.trustScore || 4.0,
     });

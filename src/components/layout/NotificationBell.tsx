@@ -15,6 +15,7 @@ import {
   Flag,
   AlertTriangle,
   Loader2,
+  TrendingDown,
 } from 'lucide-react';
 import { formatPHP } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
@@ -234,6 +235,20 @@ function metaFor(notification: NotificationItem, isAdmin = false): NotificationM
         href: payloadJson?.listingId ? `/marketplace/${payloadJson.listingId}` : '/dashboard/seller',
         icon: ShieldCheck,
         tone: payloadJson?.approved ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700',
+      };
+    case 'PRICE_DROP':
+      return {
+        title: `Price drop${payloadJson?.listingTitle ? `: ${payloadJson.listingTitle}` : ''}`,
+        body: [
+          `Now ${formatPHP(payloadJson?.newPriceCentavos ?? 0)}`,
+          payloadJson?.dropPercent ? `${payloadJson.dropPercent}% off` : null,
+          payloadJson?.oldPriceCentavos != null ? `was ${formatPHP(payloadJson.oldPriceCentavos)}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        href: payloadJson?.listingId ? `/marketplace/${payloadJson.listingId}` : '/favorites',
+        icon: TrendingDown,
+        tone: 'bg-[#f0fdf4] text-[#15803d]',
       };
     case 'NEW_REPORT':
       return {

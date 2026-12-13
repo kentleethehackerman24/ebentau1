@@ -50,6 +50,7 @@ interface SellerStats {
   pendingReviewListings: number;
   totalSales: number;
   totalViews: number;
+  totalSaves: number;
   totalRevenue: number;
   avgTrustScore: number;
 }
@@ -187,13 +188,17 @@ export default function SellerDashboardPage() {
         {activeTab === 'overview' && stats && (
           <>
             {/* Stats Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
               <StatCard label="Total Listings" value={stats.totalListings} icon={<Package2 className="w-6 h-6" />} color="bg-[#dcfce7] text-[#15803d]" />
               <StatCard label="Active Listings" value={stats.activeListings} icon={<ShieldCheck className="w-6 h-6" />} color="bg-blue-100 text-blue-700" />
               <StatCard label="Pending Review" value={stats.pendingReviewListings ?? 0} icon={<Clock className="w-6 h-6" />} color="bg-amber-100 text-amber-700" />
               <StatCard label="Total Sales" value={stats.totalSales} icon={<ShoppingBag className="w-6 h-6" />} color="bg-purple-100 text-purple-700" />
+              <StatCard label="Wishlist Saves" value={stats.totalSaves ?? 0} icon={<Heart className="w-6 h-6" />} color="bg-rose-100 text-rose-700" />
               <StatCard label="Revenue" value={formatPHP(stats.totalRevenue)} icon={<DollarSign className="w-6 h-6" />} color="bg-[#dcfce7] text-[#15803d]" />
             </div>
+
+            {/* Views → saves → orders funnel */}
+            <PerformancePanel stats={stats} listings={listings} />
 
             {/* Quick Actions */}
             <div className="bg-white rounded-2xl border border-[#bbf7d0] p-6">
@@ -302,6 +307,170 @@ function StatCard({ label, value, icon, color }: { label: string; value: number 
         </div>
         <div className={`p-3 rounded-xl ${color}`}>{icon}</div>
       </div>
+    </div>
+  );
+}
+
+function rate(part: number, whole: number) {
+  if (!whole) return 0;
+  return (part / whole) * 100;
+}
+
+function formatRate(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return '0%';
+  if (value < 1) return '<1%';
+  return `${Math.round(value)}%`;
+}
+
+function listingSignal(listing: SellerListing) {
+  if (listing.status !== 'ACTIVE') {
+    return { label: 'Not live', color: 'bg-gray-100 text-gray-600' };
+  }
+  const saves = listing._count.favorites;
+  const orders = listing._count.orderItems;
+  if (orders > 0) {
+    return { label: 'Winning listing', color: 'bg-[#dcfce7] text-[#15803d]' };
+  }
+  if (listing.views === 0) {
+    return { label: 'No views yet', color: 'bg-gray-100 text-gray-600' };
+  }
+  if (saves >= 3) {
+    return { label: 'Price check', color: 'bg-amber-100 text-amber-800' };
+  }
+  if (rate(saves, listing.views) >= 5) {
+    return { label: 'Good interest', color: 'bg-blue-100 text-blue-700' };
+  }
+  return { label: 'Getting traction', color: 'bg-[#f0fdf4] text-[#15803d]' };
+}
+
+function PerformancePanel({ stats, listings }: { stats: SellerStats; listings: SellerListing[] }) {
+  const views = stats.totalViews || 0;
+  const saves = stats.totalSaves || 0;
+  const orders = stats.totalSales || 0;
+  const saveRate = rate(saves, views);
+  const orderRate = rate(orders, views);
+
+  // One plain-language takeaway based on the shape of the funnel.
+  let tip = 'Keep your listings fresh — sellers who reply quickly close more sales.';
+  let tipTone = 'bg-[#f0fdf4] border-[#bbf7d0] text-[#15803d]';
+  if (views === 0) {
+    tip = 'No views yet. Share your listing link in group chats or on social media to get the first clicks.';
+    tipTone = 'bg-amber-50 border-amber-200 text-amber-800';
+  } else if (orders > 0 && orderRate >= 5) {
+    tip = 'Your listings convert well. Keep your best items stocked and relist similar ones.';
+  } else if (saves === 0) {
+    tip = 'People are viewing but not saving. Try a clearer cover photo, a more specific title, and a competitive price.';
+    tipTone = 'bg-amber-50 border-amber-200 text-amber-800';
+  } else if (orders === 0) {
+    tip = `${saves} ${saves === 1 ? 'person saved' : 'people saved'} your items but no completed orders yet. A small price drop or clearer meetup details could help.`;
+    tipTone = 'bg-blue-50 border-blue-200 text-blue-800';
+  }
+
+  const topListings = [...listings].sort((a, b) => b.views - a.views).slice(0, 5);
+
+  return (
+    <div className="bg-white rounded-2xl border border-[#bbf7d0] p-6 mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+        <h2 className="font-display text-lg font-bold text-[#0c1f13] flex items-center gap-2">
+          <TrendingUp className="w-5 h-5 text-[#16a34a]" />
+          Listing Performance
+        </h2>
+        <p className="text-xs text-[#4b7a5e]">How shoppers move from seeing an item to buying it</p>
+      </div>
+
+      {/* Funnel */}
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr_auto_1fr] gap-3 sm:gap-2 items-stretch mb-5">
+        <div className="rounded-2xl bg-blue-50 border border-blue-100 p-4">
+          <div className="flex items-center gap-2 text-blue-700">
+            <Eye className="w-4 h-4" />
+            <span className="text-xs font-bold uppercase tracking-wider">Views</span>
+          </div>
+          <p className="font-display font-black text-3xl text-[#0c1f13] mt-1">{views}</p>
+          <p className="text-[11px] text-[#4b7a5e] mt-0.5">times buyers opened your listings</p>
+        </div>
+        <div className="hidden sm:flex items-center justify-center text-[#bbf7d0] text-2xl font-bold" aria-hidden="true">→</div>
+        <div className="rounded-2xl bg-rose-50 border border-rose-100 p-4">
+          <div className="flex items-center gap-2 text-rose-700">
+            <Heart className="w-4 h-4" />
+            <span className="text-xs font-bold uppercase tracking-wider">Saves</span>
+          </div>
+          <div className="flex items-end gap-2">
+            <p className="font-display font-black text-3xl text-[#0c1f13] mt-1">{saves}</p>
+            <span className="mb-1.5 px-2 py-0.5 rounded-full bg-white text-[10px] font-bold text-rose-700 border border-rose-200">
+              {formatRate(saveRate)} of views
+            </span>
+          </div>
+          <p className="text-[11px] text-[#4b7a5e] mt-0.5">added to a wishlist</p>
+        </div>
+        <div className="hidden sm:flex items-center justify-center text-[#bbf7d0] text-2xl font-bold" aria-hidden="true">→</div>
+        <div className="rounded-2xl bg-[#f0fdf4] border border-[#bbf7d0] p-4">
+          <div className="flex items-center gap-2 text-[#15803d]">
+            <ShoppingBag className="w-4 h-4" />
+            <span className="text-xs font-bold uppercase tracking-wider">Orders</span>
+          </div>
+          <div className="flex items-end gap-2">
+            <p className="font-display font-black text-3xl text-[#0c1f13] mt-1">{orders}</p>
+            <span className="mb-1.5 px-2 py-0.5 rounded-full bg-white text-[10px] font-bold text-[#15803d] border border-[#bbf7d0]">
+              {formatRate(orderRate)} of views
+            </span>
+          </div>
+          <p className="text-[11px] text-[#4b7a5e] mt-0.5">completed or delivered sales</p>
+        </div>
+      </div>
+
+      <div className={`rounded-xl border px-4 py-3 text-sm font-medium mb-5 ${tipTone}`}>
+        {tip}
+      </div>
+
+      {topListings.length > 0 && (
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#4b7a5e] mb-3">Top listings</h3>
+          <div className="space-y-2">
+            <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_64px_64px_64px_120px] gap-2 px-3 text-[10px] font-bold uppercase tracking-wider text-[#7ba58c]">
+              <span>Listing</span>
+              <span className="text-right">Views</span>
+              <span className="text-right">Saves</span>
+              <span className="text-right">Orders</span>
+              <span className="text-right">Signal</span>
+            </div>
+            {topListings.map((listing) => {
+              const signal = listingSignal(listing);
+              return (
+                <div
+                  key={listing.id}
+                  className="rounded-xl border border-[#e4f2e9] px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,1fr)_64px_64px_64px_120px] sm:items-center gap-2"
+                >
+                  <Link
+                    href={`/marketplace/${listing.id}`}
+                    className="font-semibold text-sm text-[#0c1f13] hover:text-[#16a34a] transition-colors line-clamp-1"
+                  >
+                    {listing.title}
+                  </Link>
+                  <div className="flex items-center gap-4 mt-2 sm:mt-0 sm:contents">
+                    <span className="text-xs text-[#4b7a5e] sm:text-right" title="Views">
+                      <span className="sm:hidden">Views: </span>{listing.views}
+                    </span>
+                    <span className="text-xs text-[#4b7a5e] sm:text-right" title="Saves">
+                      <span className="sm:hidden">Saves: </span>{listing._count.favorites}
+                    </span>
+                    <span className="text-xs text-[#4b7a5e] sm:text-right" title="Orders">
+                      <span className="sm:hidden">Orders: </span>{listing._count.orderItems}
+                    </span>
+                    <span className="ml-auto sm:ml-0 sm:text-right">
+                      <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${signal.color}`}>
+                        {signal.label}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-[#7ba58c] mt-3">
+            Save rate = saves ÷ views. Orders here include every checkout started for the listing.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
   Loader2,
   ChevronLeft,
   ArrowLeft,
+  TrendingDown,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
@@ -51,6 +52,7 @@ const TYPE_CONFIG: Record<string, { icon: React.ReactNode; color: string; label:
   REVIEW_AVAILABLE: { icon: <Star className="w-4 h-4" />, color: 'bg-amber-500', label: 'Review Available' },
   LISTING_PENDING_REVIEW: { icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-amber-500', label: 'Listing Needs Review' },
   LISTING_REVIEW_RESULT: { icon: <ShieldCheck className="w-4 h-4" />, color: 'bg-emerald-500', label: 'Listing Review' },
+  PRICE_DROP: { icon: <TrendingDown className="w-4 h-4" />, color: 'bg-[#16a34a]', label: 'Price Drop' },
 };
 
 const ORDER_STATUS_TEXT: Record<string, string> = {
@@ -341,6 +343,22 @@ export default function NotificationsPage() {
                 : 'A seller submitted this listing.'}{' '}
               Approve or reject it in the review queue.
             </p>
+          </div>
+        );
+      case 'PRICE_DROP':
+        return (
+          <div>
+            <p className="font-semibold text-sm text-[#0c1f13]">
+              Price drop{payloadJson.listingTitle ? `: ${payloadJson.listingTitle}` : ''}
+            </p>
+            <p className="text-xs text-[#4b7a5e] mt-1">
+              <span className="line-through">{formatPHP(payloadJson.oldPriceCentavos ?? 0)}</span>{' '}
+              <span className="font-mono-data font-bold text-[#15803d]">
+                {formatPHP(payloadJson.newPriceCentavos ?? 0)}
+              </span>
+              {payloadJson.dropPercent ? ` · ${payloadJson.dropPercent}% off` : ''}
+            </p>
+            <p className="text-xs text-[#4b7a5e] mt-1">An item on your wishlist is now cheaper.</p>
           </div>
         );
       case 'MODERATION_WARNING':

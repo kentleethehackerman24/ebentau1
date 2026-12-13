@@ -157,6 +157,11 @@ export async function PUT(
         !valuesMatch((listing as any)[field], (parsed.data as any)[field])
     );
     const contentChanged = changedFields.length > 0;
+    // A price change is not new content, so it does not need re-moderation.
+    // Keeping the listing live is what makes price-drop alerts reach savers.
+    const priceOnlyChange =
+      changedFields.length === 1 && changedFields[0] === 'priceCentavos';
+    const needsReview = contentChanged && !priceOnlyChange;
     // A seller can explicitly send a rejected/hidden item back for review.
     const resubmitted =
       !isAdmin &&
@@ -164,7 +169,7 @@ export async function PUT(
       listing.status !== 'PENDING_REVIEW';
 
     if (!isAdmin) {
-      if (contentChanged || resubmitted) {
+      if (needsReview || resubmitted) {
         // Any edit to the item details must be re-reviewed before it goes live again.
         updateData.status = 'PENDING_REVIEW';
         updateData.reviewedById = null;
@@ -196,7 +201,7 @@ export async function PUT(
     });
 
     // Re-submitted edits go back into the admin review queue.
-    if (!isAdmin && (contentChanged || resubmitted)) {
+    if (!isAdmin && (needsReview || resubmitted)) {
       const admins = await prisma.user.findMany({
         where: { role: 'ADMIN', status: 'VERIFIED' },
         select: { id: true },
@@ -213,6 +218,62 @@ export async function PUT(
             },
           })),
         });
+      }
+    }
+
+    // Tell everyone who saved this item when its price drops. Guardrails keep
+    // small edits from becoming notification spam: at least ₱10 / 5% off, only
+    // for live listings, and at most one alert per saver per listing per day.
+    const dropAmount = listing.priceCentavos - updated.priceCentavos;
+    const dropPercent =
+      listing.priceCentavos > 0 ? (dropAmount / listing.priceCentavos) * 100 : 0;
+    const significantDrop =
+      !isAdmin && dropAmount >= 1000 && dropPercent >= 5 && updated.status === 'ACTIVE';
+
+    if (significantDrop) {
+      try {
+        const favoriters = await prisma.favorite.findMany({
+          where: { listingId: id, userId: { not: listing.sellerId } },
+          select: { userId: true },
+        });
+        const recipientIds = [...new Set(favoriters.map((favorite) => favorite.userId))];
+
+        if (recipientIds.length > 0) {
+          const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          const recentAlerts = await prisma.notification.findMany({
+            where: {
+              userId: { in: recipientIds },
+              type: 'PRICE_DROP',
+              createdAt: { gte: dayAgo },
+            },
+            select: { userId: true, payloadJson: true },
+          });
+          const alreadyNotified = new Set(
+            recentAlerts
+              .filter((alert) => (alert.payloadJson as any)?.listingId === id)
+              .map((alert) => alert.userId)
+          );
+          const recipients = recipientIds.filter((userId) => !alreadyNotified.has(userId));
+
+          if (recipients.length > 0) {
+            await prisma.notification.createMany({
+              data: recipients.map((userId) => ({
+                userId,
+                type: 'PRICE_DROP',
+                payloadJson: {
+                  listingId: id,
+                  listingTitle: updated.title,
+                  oldPriceCentavos: listing.priceCentavos,
+                  newPriceCentavos: updated.priceCentavos,
+                  dropPercent: Math.round(dropPercent),
+                },
+              })),
+            });
+          }
+        }
+      } catch (notifyError) {
+        // A failed alert must never fail the seller's price update.
+        console.error('Price-drop notification error:', notifyError);
       }
     }
 

@@ -50,6 +50,10 @@ export function notificationHref(
       return payload.listingId
         ? `/marketplace/${encodeURIComponent(String(payload.listingId))}`
         : '/dashboard/seller';
+    case 'PRICE_DROP':
+      return payload.listingId
+        ? `/marketplace/${encodeURIComponent(String(payload.listingId))}`
+        : '/favorites';
     case 'NEW_REPORT':
       return isAdmin
         ? payload.reportId

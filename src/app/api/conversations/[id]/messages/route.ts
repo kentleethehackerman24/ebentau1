@@ -85,7 +85,38 @@ export async function GET(
       data: { lastReadAt: new Date() },
     });
 
-    return NextResponse.json({ messages: messages.reverse(), nextCursor });
+    // Items discussed in this chat. Returning them with the thread means the
+    // listing card is available both to the buyer who clicked "Message" and to
+    // the seller who opens the conversation later.
+    const listingRefs = await prisma.message.findMany({
+      where: { conversationId: id, listingId: { not: null } },
+      select: { listingId: true },
+      distinct: ['listingId'],
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+    const listingIds = listingRefs
+      .map((row) => row.listingId)
+      .filter((value): value is string => Boolean(value));
+    const listings = listingIds.length
+      ? await prisma.listing.findMany({
+          where: { id: { in: listingIds } },
+          select: {
+            id: true,
+            title: true,
+            priceCentavos: true,
+            status: true,
+            type: true,
+            media: {
+              select: { url: true, kind: true },
+              orderBy: { order: 'asc' },
+              take: 1,
+            },
+          },
+        })
+      : [];
+
+    return NextResponse.json({ messages: messages.reverse(), nextCursor, listings });
   } catch (error) {
     console.error('Messages GET error:', error);
     return NextResponse.json({ error: 'Failed to fetch messages' }, { status: 500 });

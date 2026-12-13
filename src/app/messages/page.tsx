@@ -27,11 +27,21 @@ import {
   ArrowLeft,
   Trash2,
   CheckCircle2,
+  ShoppingBag,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { REPORT_REASONS } from '@/lib/reportReasons';
 import { SafeAvatarImage } from '@/components/profile/SafeProfileImage';
 import { REALTIME_MODE } from '@/lib/realtimeMode';
+
+interface ListingSummary {
+  id: string;
+  title: string;
+  priceCentavos: number;
+  status: string;
+  type: string;
+  media: { url: string; kind: string }[];
+}
 
 interface Conversation {
   id: string;
@@ -57,6 +67,7 @@ interface Conversation {
   participantId?: string;
   listingId?: string | null;
   orderId?: string | null;
+  listing?: ListingSummary | null;
 }
 
 interface Message {
@@ -89,17 +100,28 @@ const EMOJIS = [
   '🚌', '🍽️', '☕', '⏰', '📍', '💬', '📎', '🖼️', '😴', '🤖',
 ];
 
+const LISTING_QUICK_REPLIES = [
+  'Is this still available?',
+  'Can we meet at a safe spot?',
+  'Is the price negotiable?',
+];
+
 function MessagesPageContent() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialConversationId = searchParams.get('conversationId');
   const initialUserId = searchParams.get('userId');
+  const initialListingId = searchParams.get('listingId');
+  const initialDraftMessage = searchParams.get('draft');
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   // An unsaved chat is kept separate so it never appears in the conversation list.
   const [draftConversation, setDraftConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  // Listing cards attached to a chat, keyed by listing id.
+  const [listingSummaries, setListingSummaries] = useState<Record<string, ListingSummary>>({});
+  const [activeListingId, setActiveListingId] = useState<string | null>(initialListingId);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(initialConversationId);
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -128,6 +150,7 @@ function MessagesPageContent() {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const startConversationRef = useRef(false);
   const lastHandledUserIdRef = useRef<string | null>(null);
+  const lastHandledListingRef = useRef<string | null>(null);
   const selectedConversationIdRef = useRef<string | null>(initialConversationId);
   const conversationsRef = useRef<Conversation[]>([]);
 
@@ -200,6 +223,28 @@ function MessagesPageContent() {
         } else {
           setMessages(data.messages || []);
         }
+
+        // Remember the items discussed in this chat so the composer can show
+        // which listing the buyer is asking about.
+        const summaries: ListingSummary[] = Array.isArray(data.listings) ? data.listings : [];
+        if (summaries.length) {
+          setListingSummaries(prev => {
+            const next = { ...prev };
+            for (const summary of summaries) next[summary.id] = summary;
+            return next;
+          });
+        }
+        if (!isLoadMore) {
+          const thread: Message[] = data.messages || [];
+          const lastListingId = [...thread].reverse().find((m) => m.listingId)?.listingId ?? null;
+          setActiveListingId((prev) => {
+            if (prev && (summaries.some((s) => s.id === prev) || thread.some((m) => m.listingId === prev))) {
+              return prev;
+            }
+            return lastListingId;
+          });
+        }
+
         setCursor(data.nextCursor);
         setHasMore(!!data.nextCursor);
       }
@@ -356,6 +401,7 @@ function MessagesPageContent() {
     }
     // Switching away from an unsaved chat discards it.
     setDraftConversation(null);
+    setActiveListingId(null);
     if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
     typingStartSentRef.current = 0;
 
@@ -408,7 +454,8 @@ function MessagesPageContent() {
         const firstMedia = attachments[0];
         const payload = new FormData();
         payload.append('participantId', draft.otherUser.id);
-        if (draft.listingId) payload.append('listingId', draft.listingId);
+        // Keep the item attached to the conversation from the very first message.
+        if (activeListingId) payload.append('listingId', activeListingId);
         if (draft.orderId) payload.append('orderId', draft.orderId);
 
         if (caption) {
@@ -451,7 +498,11 @@ function MessagesPageContent() {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: caption, type: 'TEXT' }),
+          body: JSON.stringify({
+            body: caption,
+            type: 'TEXT',
+            listingId: activeListingId || undefined,
+          }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({} as { error?: string }));
@@ -466,6 +517,7 @@ function MessagesPageContent() {
         const formData = new FormData();
         formData.append('body', '');
         formData.append('type', attachment.type);
+        if (activeListingId) formData.append('listingId', activeListingId);
         formData.append('image', attachment.file);
         const res = await fetch(url, { method: 'POST', body: formData });
         if (!res.ok) {
@@ -524,6 +576,41 @@ function MessagesPageContent() {
     conversationsRef.current = conversations;
   }, [conversations]);
 
+  // Load the item the buyer clicked even if the chat already exists.
+  useEffect(() => {
+    if (!initialListingId) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await fetch(`/api/listings/${initialListingId}/summary`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled || !data.listing) return;
+        const summary = data.listing as ListingSummary;
+        setListingSummaries((prev) => ({ ...prev, [summary.id]: summary }));
+      } catch {
+        /* the listing may have been removed; the chat still works */
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialListingId]);
+
+  // Prefill the question from the listing page ("Is this still available?")
+  // and keep the item attached to the chat. Runs once per seller/item pair so
+  // it never overwrites something the user is already typing.
+  useEffect(() => {
+    if (!initialUserId) return;
+    const key = `${initialUserId}:${initialListingId ?? ''}`;
+    if (lastHandledListingRef.current === key) return;
+    lastHandledListingRef.current = key;
+    if (initialDraftMessage) setNewMessage(initialDraftMessage);
+    if (initialListingId) setActiveListingId(initialListingId);
+  }, [initialUserId, initialListingId, initialDraftMessage]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -548,7 +635,10 @@ function MessagesPageContent() {
         const res = await fetch('/api/conversations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ participantId: initialUserId }),
+          body: JSON.stringify({
+            participantId: initialUserId,
+            listingId: initialListingId || undefined,
+          }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}) as { error?: string });
@@ -565,6 +655,11 @@ function MessagesPageContent() {
           setDraftConversation(conversation);
           setSelectedConversationId(conversation.id);
           setMessages([]);
+          if (conversation.listing) {
+            const summary = conversation.listing;
+            setListingSummaries((prev) => ({ ...prev, [summary.id]: summary }));
+            setActiveListingId(summary.id);
+          }
         }
       } catch (e) {
         console.error('Failed to start conversation:', e);
@@ -903,6 +998,16 @@ function MessagesPageContent() {
   const selectedConversation =
     conversations.find(c => c.id === selectedConversationId) ??
     (draftConversation?.id === selectedConversationId ? draftConversation : null);
+  const activeListing = activeListingId ? listingSummaries[activeListingId] ?? null : null;
+  const listingStatusText: Record<string, string> = {
+    ACTIVE: 'Available',
+    SOLD_OUT: 'Sold out',
+    PENDING_REVIEW: 'Under review',
+    HIDDEN: 'Unavailable',
+    REMOVED: 'Removed',
+    DRAFT: 'Draft',
+    REJECTED: 'Needs changes',
+  };
   const avatarTones = [
     'bg-emerald-600',
     'bg-blue-600',
@@ -1208,6 +1313,61 @@ function MessagesPageContent() {
                 </div>
 
                 <div className="px-5 py-4 border-t border-[#bbf7d0] dark:border-[#26432f]">
+                  {activeListing && (
+                    <div className="mb-3 space-y-2">
+                      <div className="flex items-center gap-3 rounded-2xl border border-[#bbf7d0] dark:border-[#26432f] bg-[#f7fbf8] dark:bg-[#16261d] p-2.5">
+                        <Link href={`/marketplace/${activeListing.id}`} className="shrink-0">
+                          <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#e8f2eb] dark:bg-[#26432f] flex items-center justify-center">
+                            {activeListing.media?.[0]?.url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={activeListing.media[0].url}
+                                alt={activeListing.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <ShoppingBag className="w-5 h-5 text-[#15803d] dark:text-[#4ade80]" />
+                            )}
+                          </div>
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/marketplace/${activeListing.id}`}
+                            className="block text-sm font-semibold text-[#0c1f13] dark:text-[#e8f3ec] hover:text-[#16a34a] line-clamp-1"
+                          >
+                            {activeListing.title}
+                          </Link>
+                          <p className="text-[11px] text-[#4b7a5e] dark:text-[#9dbfae] mt-0.5">
+                            {formatPHP(activeListing.priceCentavos)} ·{' '}
+                            {listingStatusText[activeListing.status] || activeListing.status.replace('_', ' ').toLowerCase()}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveListingId(null)}
+                          className="p-1.5 rounded-full text-[#7ba58c] hover:bg-[#e8f2eb] dark:hover:bg-[#26432f]"
+                          aria-label="Remove item from this chat"
+                          title="Remove item from this chat"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      {!newMessage.trim() && pendingAttachments.length === 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {LISTING_QUICK_REPLIES.map((reply) => (
+                            <button
+                              key={reply}
+                              type="button"
+                              onClick={() => setNewMessage(reply)}
+                              className="px-3 py-1.5 rounded-full border border-[#bbf7d0] dark:border-[#26432f] text-[11px] font-semibold text-[#15803d] dark:text-[#4ade80] hover:bg-[#f0fdf4] dark:hover:bg-[#1b3023]"
+                            >
+                              {reply}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {pendingAttachments.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-3">
                       {pendingAttachments.map((attachment) => (
