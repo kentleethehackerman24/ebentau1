@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import {
+  classifyAssistantRequest,
+  containsCodeAnswer,
+} from '@/lib/assistant-guardrails';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +34,29 @@ export async function GET() {
   for (const chat of chats) {
     const raw = chat.messagesJson as unknown;
     if (!Array.isArray(raw)) continue;
+
+    // Hide exchanges from before the scope guard was added. Old coding,
+    // academic, or general-knowledge answers must not reappear in the chat.
+    const userTurn = raw.find(
+      (item: any) => item?.role === 'user' && typeof item.content === 'string'
+    ) as { content: string } | undefined;
+    const assistantTurn = raw.find(
+      (item: any) => item?.role === 'assistant' && typeof item.content === 'string'
+    ) as { content: string } | undefined;
+    if (userTurn) {
+      const guardrail = classifyAssistantRequest(userTurn.content, []);
+      const isHardBlocked =
+        guardrail.category === 'coding' ||
+        guardrail.category === 'academic' ||
+        guardrail.category === 'general-knowledge';
+      if (
+        isHardBlocked ||
+        (assistantTurn && containsCodeAnswer(assistantTurn.content))
+      ) {
+        continue;
+      }
+    }
+
     raw.forEach((item: any, index: number) => {
       if (!item || (item.role !== 'user' && item.role !== 'assistant')) return;
       if (typeof item.content !== 'string') return;

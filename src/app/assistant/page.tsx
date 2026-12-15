@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { formatPHP } from '@/lib/utils';
 import { maskProfanity } from '@/lib/profanity';
+import { SCOPE_NOTICE } from '@/lib/assistant-guardrails';
 import {
   Sparkles,
   Send,
@@ -38,6 +39,7 @@ interface Message {
     url: string;
     imageUrl?: string | null;
   }>;
+  blocked?: boolean;
   timestamp: Date;
 }
 
@@ -247,6 +249,7 @@ export default function AssistantPage() {
         content: data.response,
         sources: data.sources,
         listings: data.listings,
+        blocked: Boolean(data.blocked),
         timestamp: new Date(),
       };
 
@@ -308,7 +311,7 @@ export default function AssistantPage() {
             </div>
           </div>
           <p className="text-sm text-[#4b7a5e] dark:text-[#9dbfae] mb-4">
-            The assistant can help you navigate e-benTAU, explain features, find products and tutors, and answer policy questions.
+            The assistant only answers questions about e-benTAU: features, marketplace, tutoring, Safe Meetups, payments, and policies. It cannot answer homework, coding, or general-knowledge questions.
           </p>
           <div className="flex gap-2">
             <a href="/login" className="flex-1 px-4 py-2.5 rounded-xl bg-[#16a34a] text-white font-semibold text-sm text-center hover:bg-[#15803d] transition-colors">
@@ -335,7 +338,7 @@ export default function AssistantPage() {
               </div>
               <div>
                 <h3 className="font-display text-base sm:text-lg font-bold text-[#0c1f13] dark:text-[#e8f3ec]">AI Campus Assistant</h3>
-                <p className="text-[11px] sm:text-xs text-[#4b7a5e] dark:text-[#9dbfae]">Ask me anything about e-benTAU</p>
+                <p className="text-[11px] sm:text-xs text-[#4b7a5e] dark:text-[#9dbfae]">e-benTAU help only · no homework or code answers</p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -376,6 +379,10 @@ export default function AssistantPage() {
             >
             {messages.length === 0 && showSuggestions && (
               <div className="space-y-3">
+                <div className="flex items-start gap-2 rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-3 py-2 text-[11px] leading-relaxed text-[#4b7a5e] dark:border-[#26432f] dark:bg-[#1b3023] dark:text-[#9dbfae]">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#16a34a] dark:text-[#4ade80]" />
+                  <span>{SCOPE_NOTICE}</span>
+                </div>
                 <p className="text-xs text-[#4b7a5e] dark:text-[#9dbfae] text-center mb-2">Try asking:</p>
                 <div className="space-y-2">
                   {SUGGESTED_PROMPTS.slice(0, 4).map((prompt) => (
@@ -401,7 +408,7 @@ export default function AssistantPage() {
                   )}
                 </div>
                 <div className={`flex-1 max-w-[80%] ${message.role === 'user' ? 'text-right' : ''}`}>
-                  <div className={`${message.role === 'user' ? 'inline-block' : 'block'} px-3 sm:px-4 py-2.5 rounded-2xl ${message.role === 'user' ? 'bg-[#16a34a] text-white' : 'bg-white dark:bg-[#1b3023] border border-[#bbf7d0] dark:border-[#26432f] text-[#0c1f13] dark:text-[#e8f3ec]'}`}>
+                  <div className={`${message.role === 'user' ? 'inline-block' : 'block'} px-3 sm:px-4 py-2.5 rounded-2xl ${message.role === 'user' ? 'bg-[#16a34a] text-white' : message.blocked ? 'bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[#0c1f13] dark:text-[#e8f3ec]' : 'bg-white dark:bg-[#1b3023] border border-[#bbf7d0] dark:border-[#26432f] text-[#0c1f13] dark:text-[#e8f3ec]'}`}>
                     {message.role === 'user' ? (
                       <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                     ) : (
@@ -445,6 +452,11 @@ export default function AssistantPage() {
                     <span className="text-[10px] text-[#4b7a5e] dark:text-[#9dbfae]">
                       {message.timestamp.toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })}
                     </span>
+                    {message.role === 'assistant' && message.blocked && (
+                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                        Out of scope
+                      </span>
+                    )}
                     {message.role === 'assistant' && message.sources && message.sources.length > 0 && (
                       <button
                         onClick={() => toggleSources(message.id)}
@@ -522,7 +534,7 @@ export default function AssistantPage() {
                     handleSend();
                   }
                 }}
-                placeholder="Ask me anything..."
+                placeholder="Ask about e-benTAU features, orders, or policies..."
                 rows={1}
                 className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 rounded-xl border border-[#bbf7d0] dark:border-[#26432f] bg-white dark:bg-[#1b3023] text-base sm:text-sm text-[#0c1f13] dark:text-[#e8f3ec] placeholder:text-[#7ba58c] dark:placeholder:text-[#7aa98d] resize-none focus:outline-none focus:ring-2 focus:ring-[#16a34a]/30 focus:border-[#16a34a] max-h-24"
                 disabled={loading}
@@ -535,8 +547,8 @@ export default function AssistantPage() {
                 <Send className="w-5 h-5" />
               </button>
             </form>
-            <p className="hidden sm:block text-[10px] text-[#4b7a5e] dark:text-[#9dbfae] text-center mt-2">
-              AI Assistant • Responses based on e-benTAU policies & knowledge base •{' '}
+            <p className="mt-2 text-center text-[10px] leading-relaxed text-[#4b7a5e] dark:text-[#9dbfae]">
+              e-benTAU topics only. I cannot answer homework, coding, or general-knowledge questions.{' '}
               <a href="/policies/academic-integrity" className="underline hover:text-[#16a34a] dark:hover:text-[#4ade80]">Academic Integrity</a>
             </p>
           </div>
