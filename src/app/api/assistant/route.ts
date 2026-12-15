@@ -355,22 +355,32 @@ async function searchListings(query?: string, category?: string, type?: ListingT
 }
 
 async function searchTutors(subject?: string, maxRatePesos?: number) {
-  const where: any = { status: 'APPROVED' };
-  if (subject) where.subjects = { has: subject };
+  const normalizedSubject = subject?.trim().toLowerCase();
 
+  // TutorProfile.subjects is a JSON array, so Prisma cannot use a `has`
+  // filter here. Fetch the approved tutor pool and filter in memory.
   const tutors = await prisma.tutorProfile.findMany({
-    where,
+    where: { status: 'APPROVED' },
     include: {
       user: { select: { fullName: true, courseOrDept: true, trustScore: true } },
       availability: true,
     },
-    take: 10,
+    take: 100,
   });
 
   return tutors
+    .filter((tutor) => {
+      if (!normalizedSubject) return true;
+      const subjects = Array.isArray(tutor.subjects) ? tutor.subjects : [];
+      return subjects.some(
+        (item) => typeof item === 'string' && item.toLowerCase().includes(normalizedSubject)
+      );
+    })
     .map((tutor) => ({
       name: tutor.user.fullName,
-      subjects: Array.isArray(tutor.subjects) ? (tutor.subjects as string[]) : [],
+      subjects: Array.isArray(tutor.subjects)
+        ? (tutor.subjects.filter((item) => typeof item === 'string') as string[])
+        : [],
       rate: tutor.isFree ? 'Free' : `${formatPHP(tutor.rateCentavos)}/hr`,
       rateCentavos: tutor.isFree ? 0 : tutor.rateCentavos,
       bio: tutor.bio,
