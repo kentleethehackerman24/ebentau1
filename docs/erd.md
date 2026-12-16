@@ -4,6 +4,17 @@
 
 This document describes the database schema for e-benTAU. The schema is defined in `prisma/schema.prisma` and includes all core entities for the campus marketplace platform.
 
+## Database SQL export (panel copy)
+
+[`ebentau-database.sql`](ebentau-database.sql) is a plain-text PostgreSQL export containing the full schema and sanitized demo seed data. Import it into an empty PostgreSQL database:
+
+```bash
+createdb ebentau
+psql -d ebentau -f docs/ebentau-database.sql
+```
+
+Demo admin login after import: `admin@tau.edu.ph` / `Demo123!`. The file contains demo data only and no production credentials.
+
 ## Thesis-ready diagrams (Graphviz)
 
 These are the figures inserted into the revised Chapter 3 manuscript. They use crow's-foot notation, show key attributes, and are rendered at high resolution for print.
