@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import crypto from 'crypto';
+import { deriveRefundStatus, sumProcessedRefunds } from '@/lib/refund-policy';
+import { formatPHP } from '@/lib/utils';
 
 const PAYMONGO_WEBHOOK_SECRET = process.env.PAYMONGO_WEBHOOK_SECRET!;
 
@@ -222,40 +224,192 @@ async function processEvent(event: PayMongoEvent) {
     }
 
     case 'refund.succeeded': {
-      const refund = data.attributes;
-      const paymentId = refund.payment_id;
+      const refund = data.attributes || {};
+      const providerPaymentId = refund.payment_id;
+      const providerRefundId = refund.id || data.id;
+      const amountCentavos = Number(refund.amount) || 0;
 
       // Find our payment record
       const payment = await prisma.payment.findFirst({
-        where: { providerPaymentId: paymentId },
+        where: { providerPaymentId },
       });
 
-      if (payment) {
-        await prisma.refund.create({
-          data: {
-            paymentId: payment.id,
-            amountCentavos: refund.amount,
-            reason: refund.reason || 'Refund processed via PayMongo',
-            providerRefundId: refund.id,
-            status: 'PROCESSED',
-          },
-        });
-
-        // Update order if fully refunded
-        const totalRefunded = await prisma.refund.aggregate({
-          where: { paymentId: payment.id },
-          _sum: { amountCentavos: true },
-        });
-
-        if (totalRefunded._sum.amountCentavos === payment.amountCentavos) {
-          await prisma.order.update({
-            where: { id: payment.orderId },
-            data: { status: 'REFUNDED' },
+      if (payment && providerRefundId) {
+        await prisma.$transaction(async (tx) => {
+          // Refunds we initiated already have a row (PENDING); webhooks or
+          // dashboard-issued refunds without one get created here. Matching on
+          // providerRefundId keeps repeated events idempotent.
+          const existing = await tx.refund.findFirst({
+            where: { providerRefundId },
           });
-        } else if (totalRefunded._sum.amountCentavos && totalRefunded._sum.amountCentavos > 0) {
-          await prisma.order.update({
+
+          let alreadyProcessed = false;
+          if (existing) {
+            if (existing.status === 'PROCESSED') {
+              alreadyProcessed = true;
+            } else {
+              await tx.refund.update({
+                where: { id: existing.id },
+                data: { status: 'PROCESSED' },
+              });
+            }
+          } else {
+            await tx.refund.create({
+              data: {
+                paymentId: payment.id,
+                amountCentavos: amountCentavos || payment.amountCentavos,
+                reason: refund.notes || refund.reason || 'Refund processed via PayMongo',
+                providerRefundId,
+                status: 'PROCESSED',
+              },
+            });
+          }
+
+          if (alreadyProcessed) return;
+
+          const refunds = await tx.refund.findMany({
+            where: { paymentId: payment.id },
+            select: { amountCentavos: true, status: true },
+          });
+          const processedTotal = sumProcessedRefunds(refunds);
+          const nextStatus = deriveRefundStatus(payment.amountCentavos, processedTotal);
+
+          const order = await tx.order.findUnique({
             where: { id: payment.orderId },
-            data: { status: 'PARTIALLY_REFUNDED' },
+            select: { id: true, orderNumber: true, buyerId: true, sellerId: true },
+          });
+
+          if (nextStatus) {
+            await tx.payment.update({
+              where: { id: payment.id },
+              data: { status: nextStatus },
+            });
+            await tx.order.update({
+              where: { id: payment.orderId },
+              data: { status: nextStatus },
+            });
+          }
+
+          const refundedAmount = existing?.amountCentavos ?? (amountCentavos || payment.amountCentavos);
+
+          if (order) {
+            await tx.notification.createMany({
+              data: [order.buyerId, order.sellerId].map((uid) => ({
+                userId: uid,
+                type: 'REFUND_PROCESSED',
+                payloadJson: {
+                  orderId: order.id,
+                  orderNumber: order.orderNumber,
+                  amountCentavos: refundedAmount,
+                  message: `${formatPHP(refundedAmount)} was refunded for order ${order.orderNumber}.`,
+                },
+              })),
+            });
+
+            await tx.auditLog.create({
+              data: {
+                actorId: null,
+                action: 'REFUND_SUCCEEDED',
+                entityType: 'Order',
+                entityId: order.id,
+                metaJson: {
+                  providerRefundId,
+                  amountCentavos: refundedAmount,
+                  orderStatus: nextStatus,
+                },
+              },
+            });
+          }
+        });
+      }
+      break;
+    }
+
+    case 'refund.failed': {
+      const refund = data.attributes || {};
+      const providerRefundId = refund.id || data.id;
+      const payment = await prisma.payment.findFirst({
+        where: { providerPaymentId: refund.payment_id },
+      });
+
+      if (payment && providerRefundId) {
+        const existing = await prisma.refund.findFirst({
+          where: { providerRefundId },
+        });
+
+        if (existing && existing.status !== 'PROCESSED') {
+          await prisma.$transaction(async (tx) => {
+            await tx.refund.update({
+              where: { id: existing.id },
+              data: { status: 'FAILED' },
+            });
+
+            const order = await tx.order.findUnique({
+              where: { id: payment.orderId },
+              include: { dispute: true },
+            });
+            if (!order) return;
+
+            // Re-open the dispute (or restore the cancelled order) so an admin
+            // can retry the refund instead of leaving the order stuck.
+            if (order.dispute && order.dispute.status === 'RESOLVED_REFUND') {
+              await tx.dispute.update({
+                where: { id: order.dispute.id },
+                data: { status: 'OPEN' },
+              });
+              await tx.order.update({
+                where: { id: order.id },
+                data: { status: 'DISPUTED' },
+              });
+            } else if (order.status === 'REFUND_PENDING') {
+              await tx.order.update({
+                where: { id: order.id },
+                data: { status: 'CANCELLED' },
+              });
+            }
+
+            const payload = {
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              disputeId: order.dispute?.id ?? null,
+              amountCentavos: existing.amountCentavos,
+              message: `A refund for order ${order.orderNumber} failed and needs review.`,
+            };
+
+            await tx.notification.createMany({
+              data: [order.buyerId, order.sellerId].map((uid) => ({
+                userId: uid,
+                type: 'REFUND_FAILED',
+                payloadJson: payload,
+              })),
+            });
+
+            const admins = await tx.user.findMany({
+              where: { role: 'ADMIN', status: 'VERIFIED' },
+              select: { id: true },
+            });
+            if (admins.length > 0) {
+              await tx.notification.createMany({
+                data: admins.map((admin) => ({
+                  userId: admin.id,
+                  type: 'REFUND_FAILED',
+                  payloadJson: payload,
+                })),
+              });
+            }
+
+            await tx.auditLog.create({
+              data: {
+                actorId: null,
+                action: 'REFUND_FAILED',
+                entityType: 'Order',
+                entityId: order.id,
+                metaJson: {
+                  providerRefundId,
+                  amountCentavos: existing.amountCentavos,
+                },
+              },
+            });
           });
         }
       }

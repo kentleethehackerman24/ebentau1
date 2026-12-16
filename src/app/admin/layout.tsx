@@ -13,10 +13,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect('/home');
   }
 
-  const [pendingVerifications, pendingListings, openReports] = await Promise.all([
+  const [pendingVerifications, pendingListings, openReports, openDisputes] = await Promise.all([
     prisma.user.count({ where: { status: 'PENDING' } }),
     prisma.listing.count({ where: { status: 'PENDING_REVIEW' } }),
     prisma.report.count({ where: { status: { in: ['OPEN', 'REVIEWING'] } } }),
+    prisma.dispute.count({ where: { status: { in: ['OPEN', 'INVESTIGATING'] } } }),
   ]);
 
   return (
@@ -26,6 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           verifications: pendingVerifications,
           listings: pendingListings,
           reports: openReports,
+          disputes: openDisputes,
         }}
       />
       {children}

@@ -161,13 +161,15 @@ describe('PayMongo Webhook Processing', () => {
 });
 
 describe('Order State Machine', () => {
+  // Mirrors validTransitions in src/app/api/orders/[id]/route.ts. Disputes are
+  // opened only through /api/orders/[id]/dispute (which checks the 72-hour
+  // window), never by PUT-ing a status directly.
   const validTransitions: Record<string, string[]> = {
     PENDING_PAYMENT: ['PAID_HELD', 'CANCELLED', 'EXPIRED'],
-    PAID_HELD: ['READY_FOR_MEETUP', 'IN_PROGRESS', 'CANCELLED', 'DISPUTED'],
-    READY_FOR_MEETUP: ['IN_PROGRESS', 'CANCELLED', 'DISPUTED'],
-    IN_PROGRESS: ['DELIVERED', 'CANCELLED', 'DISPUTED'],
-    DELIVERED: ['COMPLETED', 'DISPUTED'],
-    DISPUTED: ['RESOLVED_REFUND', 'RESOLVED_RELEASE', 'DISMISSED'],
+    PAID_HELD: ['READY_FOR_MEETUP', 'IN_PROGRESS', 'CANCELLED'],
+    READY_FOR_MEETUP: ['IN_PROGRESS', 'DELIVERED', 'CANCELLED'],
+    IN_PROGRESS: ['DELIVERED', 'CANCELLED'],
+    DELIVERED: ['COMPLETED'],
   };
 
   it('should allow valid transitions from PENDING_PAYMENT', () => {
@@ -180,15 +182,15 @@ describe('Order State Machine', () => {
     expect(validTransitions.PAID_HELD).toContain('READY_FOR_MEETUP');
     expect(validTransitions.PAID_HELD).toContain('IN_PROGRESS');
     expect(validTransitions.PAID_HELD).toContain('CANCELLED');
-    expect(validTransitions.PAID_HELD).toContain('DISPUTED');
   });
 
   it('should allow valid transitions from DELIVERED to COMPLETED', () => {
     expect(validTransitions.DELIVERED).toContain('COMPLETED');
-    expect(validTransitions.DELIVERED).toContain('DISPUTED');
   });
 
-  it('should not allow invalid transitions', () => {
+  it('should not allow PUT to jump straight to DISPUTED or skip steps', () => {
+    expect(validTransitions.PAID_HELD).not.toContain('DISPUTED');
+    expect(validTransitions.DELIVERED).not.toContain('DISPUTED');
     expect(validTransitions.PENDING_PAYMENT).not.toContain('COMPLETED');
     expect(validTransitions.PAID_HELD).not.toContain('COMPLETED');
     expect(validTransitions.READY_FOR_MEETUP).not.toContain('COMPLETED');

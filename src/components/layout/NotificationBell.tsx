@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Loader2,
   TrendingDown,
+  RotateCcw,
 } from 'lucide-react';
 import { formatPHP } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
@@ -47,6 +48,9 @@ const ORDER_STATUS_TEXT: Record<string, string> = {
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
   DISPUTED: 'Under dispute',
+  REFUND_PENDING: 'Refund pending',
+  REFUNDED: 'Refunded',
+  PARTIALLY_REFUNDED: 'Partially refunded',
 };
 
 function metaFor(notification: NotificationItem, isAdmin = false): NotificationMeta {
@@ -258,6 +262,38 @@ function metaFor(notification: NotificationItem, isAdmin = false): NotificationM
         } reported.`,
         href: payloadJson?.reportId ? `/admin/reports/${payloadJson.reportId}` : '/admin/reports',
         icon: Flag,
+        tone: 'bg-rose-50 text-rose-700',
+      };
+    case 'DISPUTE_OPENED':
+      return {
+        title: `Dispute opened${payloadJson?.orderNumber ? ` on ${payloadJson.orderNumber}` : ''}`,
+        body: payloadJson?.message,
+        href: '/notifications',
+        icon: AlertTriangle,
+        tone: 'bg-rose-50 text-rose-700',
+      };
+    case 'DISPUTE_RESOLVED':
+      return {
+        title: 'Dispute resolved',
+        body: payloadJson?.message,
+        href: payloadJson?.orderId ? `/orders/${payloadJson.orderId}` : '/orders',
+        icon: CheckCircle2,
+        tone: 'bg-emerald-50 text-emerald-700',
+      };
+    case 'REFUND_PROCESSED':
+      return {
+        title: 'Refund processed',
+        body: payloadJson?.message,
+        href: payloadJson?.orderId ? `/orders/${payloadJson.orderId}` : '/orders',
+        icon: RotateCcw,
+        tone: 'bg-blue-50 text-blue-700',
+      };
+    case 'REFUND_FAILED':
+      return {
+        title: 'Refund failed',
+        body: payloadJson?.message,
+        href: '/notifications',
+        icon: AlertTriangle,
         tone: 'bg-rose-50 text-rose-700',
       };
     case 'REPORT_OUTCOME':

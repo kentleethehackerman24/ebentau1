@@ -4,13 +4,27 @@ import { prisma } from '@/lib/prisma';
 import { syncTrustScoreSafe } from '@/lib/trust/sync';
 import { z } from 'zod';
 import crypto from 'crypto';
+import {
+  deriveRefundStatus,
+  REFUNDABLE_CANCEL_STATUSES,
+  sumCommittedRefunds,
+  validateRefundAmount,
+} from '@/lib/refund-policy';
+import {
+  isElectronicPayment,
+  recordRefundInTransaction,
+  requestRefundFromProvider,
+} from '@/lib/refunds';
+import { formatPHP } from '@/lib/utils';
 
 const confirmMeetupSchema = z.object({
   meetupCode: z.string().length(6, 'Meetup code must be 6 digits'),
 });
 
 const updateOrderSchema = z.object({
-  status: z.enum(['READY_FOR_MEETUP', 'IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'DISPUTED']),
+  // DISPUTED is deliberately excluded: disputes are only opened through
+  // /api/orders/[id]/dispute so a Dispute record + evidence always exists.
+  status: z.enum(['READY_FOR_MEETUP', 'IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'CANCELLED']),
   meetupCode: z.string().length(6).optional(),
 });
 
@@ -40,8 +54,32 @@ export async function GET(
             },
           },
         },
-        payments: { select: { id: true, provider: true, method: true, status: true, amountCentavos: true, providerPaymentId: true, paidAt: true } },
-        dispute: { select: { id: true, status: true, reason: true, openedById: true } },
+        payments: {
+          select: {
+            id: true,
+            provider: true,
+            method: true,
+            status: true,
+            amountCentavos: true,
+            providerPaymentId: true,
+            paidAt: true,
+            refunds: {
+              select: { id: true, amountCentavos: true, status: true, reason: true, createdAt: true },
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+        },
+        dispute: {
+          select: {
+            id: true,
+            status: true,
+            reason: true,
+            openedById: true,
+            createdAt: true,
+            resolutionNotes: true,
+            evidenceUrls: true,
+          },
+        },
         meetupSpot: { select: { id: true, name: true, note: true, lat: true, lng: true, hours: true, photoUrl: true } },
         review: { select: { id: true, rating: true, text: true, mediaUrls: true, sellerReply: true } },
       },
@@ -93,7 +131,11 @@ export async function PUT(
 
     const order = await prisma.order.findUnique({
       where: { id },
-      include: { buyer: true, seller: true },
+      include: {
+        buyer: true,
+        seller: true,
+        payments: { include: { refunds: true } },
+      },
     });
 
     if (!order) {
@@ -106,11 +148,21 @@ export async function PUT(
     const isAdmin = userRole === 'ADMIN';
     const isMeetupConfirmation = status === 'DELIVERED';
     const isBuyerCompletion = status === 'COMPLETED' && isBuyer;
+    // Policy: before the seller starts (PENDING_PAYMENT / PAID_HELD) the buyer
+    // may cancel on their own; after that it takes the seller or an admin.
+    const isBuyerCancel =
+      isBuyer && status === 'CANCELLED' && ['PENDING_PAYMENT', 'PAID_HELD'].includes(order.status);
     // Releasing escrow is the buyer's (or an admin's) decision: a seller must
     // not be able to mark an order completed and pay themselves.
     const isSellerStatusUpdate = isSeller && status !== 'COMPLETED';
 
-    if (!isAdmin && !isSellerStatusUpdate && !(isMeetupConfirmation && isBuyer) && !isBuyerCompletion) {
+    if (
+      !isAdmin &&
+      !isSellerStatusUpdate &&
+      !(isMeetupConfirmation && isBuyer) &&
+      !isBuyerCompletion &&
+      !isBuyerCancel
+    ) {
       return NextResponse.json(
         {
           error:
@@ -141,11 +193,10 @@ export async function PUT(
     // started (IN_PROGRESS), because the handover code proves the exchange.
     const validTransitions: Record<string, string[]> = {
       PENDING_PAYMENT: ['PAID_HELD', 'CANCELLED', 'EXPIRED'],
-      PAID_HELD: ['READY_FOR_MEETUP', 'IN_PROGRESS', 'CANCELLED', 'DISPUTED'],
-      READY_FOR_MEETUP: ['IN_PROGRESS', 'DELIVERED', 'CANCELLED', 'DISPUTED'],
-      IN_PROGRESS: ['DELIVERED', 'CANCELLED', 'DISPUTED'],
-      DELIVERED: ['COMPLETED', 'DISPUTED'],
-      DISPUTED: ['RESOLVED_REFUND', 'RESOLVED_RELEASE', 'DISMISSED'],
+      PAID_HELD: ['READY_FOR_MEETUP', 'IN_PROGRESS', 'CANCELLED'],
+      READY_FOR_MEETUP: ['IN_PROGRESS', 'DELIVERED', 'CANCELLED'],
+      IN_PROGRESS: ['DELIVERED', 'CANCELLED'],
+      DELIVERED: ['COMPLETED'],
     };
 
     if (!validTransitions[order.status]?.includes(status)) {
@@ -172,11 +223,95 @@ export async function PUT(
       }
     }
 
+    // When cancelling a paid order that is still in escrow, issue the PayMongo
+    // refund *before* the transaction: if the provider rejects it, the order is
+    // left untouched instead of being cancelled without the money returned.
+    type CancellationRefundPlan = {
+      payment: { id: string; amountCentavos: number };
+      amountCentavos: number;
+      providerRefundId: string | null;
+      providerStatus: 'succeeded' | 'pending';
+      simulated: boolean;
+      expectedOrderStatus: 'REFUNDED' | 'PARTIALLY_REFUNDED' | 'REFUND_PENDING';
+    };
+
+    let cancellationRefund: CancellationRefundPlan | null = null;
+
+    if (
+      status === 'CANCELLED' &&
+      (REFUNDABLE_CANCEL_STATUSES as readonly string[]).includes(order.status)
+    ) {
+      const paidPayment = order.payments.find(
+        (payment) => payment.status === 'PAID' || payment.status === 'PARTIALLY_REFUNDED'
+      );
+
+      // Cash meetup orders never held money online; cancelling just cancels.
+      if (paidPayment && isElectronicPayment(paidPayment)) {
+        const committed = sumCommittedRefunds(
+          paidPayment.refunds.map((refund) => ({
+            amountCentavos: refund.amountCentavos,
+            status: refund.status,
+          }))
+        );
+        const remaining = paidPayment.amountCentavos - committed;
+        const amountError = validateRefundAmount({
+          totalPaidCentavos: paidPayment.amountCentavos,
+          alreadyRefundedCentavos: committed,
+          amountCentavos: remaining,
+        });
+        if (amountError) {
+          return NextResponse.json({ error: amountError }, { status: 400 });
+        }
+
+        let providerResult;
+        try {
+          providerResult = await requestRefundFromProvider({
+            payment: {
+              provider: paidPayment.provider,
+              method: paidPayment.method,
+              providerPaymentId: paidPayment.providerPaymentId,
+            },
+            amountCentavos: remaining,
+            notes: `Order ${order.orderNumber} cancelled`,
+          });
+        } catch (error) {
+          console.error('Cancellation refund error:', error);
+          return NextResponse.json(
+            {
+              error:
+                'The automatic refund could not be processed, so the order was not cancelled. Please try again or contact support.',
+            },
+            { status: 502 }
+          );
+        }
+
+        const expectedOrderStatus =
+          providerResult.status === 'succeeded'
+            ? deriveRefundStatus(paidPayment.amountCentavos, committed + remaining) ??
+              'REFUNDED'
+            : 'REFUND_PENDING';
+
+        cancellationRefund = {
+          payment: { id: paidPayment.id, amountCentavos: paidPayment.amountCentavos },
+          amountCentavos: remaining,
+          providerRefundId: providerResult.providerRefundId,
+          providerStatus: providerResult.status,
+          simulated: providerResult.simulated,
+          expectedOrderStatus,
+        };
+      }
+    }
+
+    const effectiveStatus = cancellationRefund
+      ? cancellationRefund.expectedOrderStatus
+      : status;
+    const refundPlan = cancellationRefund;
+
     const updatedOrder = await prisma.$transaction(async (tx) => {
       const updated = await tx.order.update({
         where: { id },
         data: {
-          status,
+          status: effectiveStatus,
           ...(status === 'DELIVERED' && { completedAt: new Date() }),
           ...(status === 'COMPLETED' && { completedAt: new Date() }),
         },
@@ -274,14 +409,53 @@ export async function PUT(
           }
         }
 
-        // Refund payment if paid
-        if (order.status === 'PAID_HELD') {
-          // TODO: Process refund via PayMongo
+        // Record and confirm the automatic refund prepared above.
+        if (refundPlan) {
+          const recorded = await recordRefundInTransaction(tx, {
+            orderId: order.id,
+            payment: refundPlan.payment,
+            amountCentavos: refundPlan.amountCentavos,
+            reason: `Order ${order.orderNumber} cancelled before completion`,
+            providerRefundId: refundPlan.providerRefundId,
+            providerStatus: refundPlan.providerStatus,
+          });
+
+          await tx.auditLog.create({
+            data: {
+              actorId: userId,
+              action: 'ORDER_CANCELLED_REFUND',
+              entityType: 'Order',
+              entityId: order.id,
+              metaJson: {
+                amountCentavos: refundPlan.amountCentavos,
+                providerRefundId: refundPlan.providerRefundId,
+                simulated: refundPlan.simulated,
+                refundStatus: recorded.refund.status,
+              },
+            },
+          });
+
+          const refunded = recorded.refund.status === 'PROCESSED';
+          const amountLabel = formatPHP(refundPlan.amountCentavos);
+          await tx.notification.createMany({
+            data: [order.buyerId, order.sellerId].map((uid) => ({
+              userId: uid,
+              type: 'REFUND_PROCESSED',
+              payloadJson: {
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                amountCentavos: refundPlan.amountCentavos,
+                message: refunded
+                  ? `Order ${order.orderNumber} was cancelled. ${amountLabel} was refunded to the buyer.`
+                  : `Order ${order.orderNumber} was cancelled. A ${amountLabel} refund to the buyer is being processed.`,
+              },
+            })),
+          });
         }
       }
 
       // Create notifications
-      if (status !== order.status) {
+      if (effectiveStatus !== order.status) {
         // Get the first item title for context in the notification
         const orderObj = await prisma.order.findUnique({ where: { id }, select: { items: { take: 1, select: { titleSnapshot: true } } } });
         const itemTitle = orderObj?.items?.[0]?.titleSnapshot || order.orderNumber;
@@ -290,7 +464,7 @@ export async function PUT(
           data: notifyUsers.map(uid => ({
             userId: uid,
             type: 'ORDER_STATUS_CHANGED',
-            payloadJson: { orderId: order.id, orderNumber: order.orderNumber, newStatus: status, previousStatus: order.status, itemTitle },
+            payloadJson: { orderId: order.id, orderNumber: order.orderNumber, newStatus: effectiveStatus, previousStatus: order.status, itemTitle },
           })),
         });
       }
@@ -302,7 +476,7 @@ export async function PUT(
           action: 'ORDER_STATUS_UPDATED',
           entityType: 'Order',
           entityId: id,
-          metaJson: { previousStatus: order.status, newStatus: status, updatedBy: userId },
+          metaJson: { previousStatus: order.status, newStatus: effectiveStatus, updatedBy: userId },
         },
       });
 

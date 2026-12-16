@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ArrowLeft,
   TrendingDown,
+  RotateCcw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
@@ -53,6 +54,10 @@ const TYPE_CONFIG: Record<string, { icon: React.ReactNode; color: string; label:
   LISTING_PENDING_REVIEW: { icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-amber-500', label: 'Listing Needs Review' },
   LISTING_REVIEW_RESULT: { icon: <ShieldCheck className="w-4 h-4" />, color: 'bg-emerald-500', label: 'Listing Review' },
   PRICE_DROP: { icon: <TrendingDown className="w-4 h-4" />, color: 'bg-[#16a34a]', label: 'Price Drop' },
+  DISPUTE_OPENED: { icon: <AlertTriangle className="w-4 h-4" />, color: 'bg-rose-500', label: 'Dispute Opened' },
+  DISPUTE_RESOLVED: { icon: <CheckCircle2 className="w-4 h-4" />, color: 'bg-emerald-500', label: 'Dispute Resolved' },
+  REFUND_PROCESSED: { icon: <RotateCcw className="w-4 h-4" />, color: 'bg-blue-500', label: 'Refund Processed' },
+  REFUND_FAILED: { icon: <AlertTriangle className="w-4 h-4" />, color: 'bg-rose-500', label: 'Refund Failed' },
 };
 
 const ORDER_STATUS_TEXT: Record<string, string> = {
@@ -64,6 +69,9 @@ const ORDER_STATUS_TEXT: Record<string, string> = {
   COMPLETED: 'Completed — funds released',
   CANCELLED: 'Cancelled',
   DISPUTED: 'Under dispute',
+  REFUND_PENDING: 'Refund pending',
+  REFUNDED: 'Refunded',
+  PARTIALLY_REFUNDED: 'Partially refunded',
 };
 
 interface Notification {

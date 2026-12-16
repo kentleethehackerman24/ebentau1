@@ -11,6 +11,7 @@ export type UploadFolder =
   | 'reviews'
   | 'promotions'
   | 'businesses'
+  | 'disputes'
   | 'id-photos';
 
 /**

@@ -22,10 +22,11 @@ import {
   ExternalLink,
   MoreHorizontal,
   X,
+  Scale,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-type BadgeKey = 'verifications' | 'listings' | 'reports';
+type BadgeKey = 'verifications' | 'listings' | 'reports' | 'disputes';
 
 type AdminLink = {
   href: string;
@@ -42,6 +43,7 @@ const ADMIN_LINKS: AdminLink[] = [
   { href: '/admin/listings', label: 'Listings', icon: ShoppingBag, badge: 'listings' },
   { href: '/admin/orders', label: 'Orders', icon: ReceiptText },
   { href: '/admin/reports', label: 'Reports', icon: Flag, badge: 'reports' },
+  { href: '/admin/disputes', label: 'Disputes', icon: Scale, badge: 'disputes' },
   { href: '/admin/payments', label: 'Payments', icon: Wallet },
   { href: '/admin/users', label: 'Users', icon: Users },
   { href: '/admin/tutors', label: 'Tutors', icon: GraduationCap },

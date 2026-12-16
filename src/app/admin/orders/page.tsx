@@ -93,6 +93,7 @@ const STATUS_CONFIG = {
   DISPUTED: { label: 'Disputed', color: 'bg-rose-100 text-rose-800' },
   REFUND_PENDING: { label: 'Refund Pending', color: 'bg-orange-100 text-orange-800' },
   REFUNDED: { label: 'Refunded', color: 'bg-gray-100 text-gray-700' },
+  PARTIALLY_REFUNDED: { label: 'Partially Refunded', color: 'bg-amber-100 text-amber-800' },
 };
 
 const SOURCE_CONFIG = {

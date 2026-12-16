@@ -302,6 +302,7 @@ const STATUS_COLORS = {
   DISPUTED: 'bg-rose-100 text-rose-800',
   REFUND_PENDING: 'bg-orange-100 text-orange-800',
   REFUNDED: 'bg-gray-100 text-gray-700',
+  PARTIALLY_REFUNDED: 'bg-amber-100 text-amber-800',
 };
 
 // Render on request: this page reads live data from the database.

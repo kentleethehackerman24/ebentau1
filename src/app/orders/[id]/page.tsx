@@ -30,9 +30,12 @@ import {
   AlertTriangle,
   RotateCcw,
   X,
+  Scale,
+  Upload,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ListingThumbnail } from '@/components/marketplace/ListingThumbnail';
+import { disputeWindowEndsAt, validateDisputeOpening } from '@/lib/refund-policy';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode; description: string }> = {
   PENDING_PAYMENT: { label: 'Pending Payment', color: 'bg-amber-100 text-amber-800', icon: <Clock className="w-4 h-4" />, description: 'Waiting for payment to be completed' },
@@ -46,6 +49,35 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
   DISPUTED: { label: 'Disputed', color: 'bg-rose-100 text-rose-800', icon: <AlertTriangle className="w-4 h-4" />, description: 'Dispute opened, under review' },
   REFUND_PENDING: { label: 'Refund Pending', color: 'bg-orange-100 text-orange-800', icon: <RotateCcw className="w-4 h-4" />, description: 'Refund being processed' },
   REFUNDED: { label: 'Refunded', color: 'bg-gray-100 text-gray-700', icon: <RotateCcw className="w-4 h-4" />, description: 'Full refund processed' },
+  PARTIALLY_REFUNDED: { label: 'Partially Refunded', color: 'bg-amber-100 text-amber-800', icon: <RotateCcw className="w-4 h-4" />, description: 'Part of the payment was refunded' },
+};
+
+const DISPUTE_STATUS_CONFIG: Record<string, { label: string; color: string; description: string }> = {
+  OPEN: {
+    label: 'Open — awaiting admin review',
+    color: 'bg-amber-100 text-amber-800',
+    description: 'An admin will review your claim and evidence. Both parties will be notified of the outcome.',
+  },
+  INVESTIGATING: {
+    label: 'Under investigation',
+    color: 'bg-blue-100 text-blue-800',
+    description: 'An admin is reviewing this dispute. You may still message the other party with extra details.',
+  },
+  RESOLVED_REFUND: {
+    label: 'Resolved — refunded',
+    color: 'bg-[#dcfce7] text-[#15803d]',
+    description: 'The dispute was resolved in the buyer’s favor and a refund was issued.',
+  },
+  RESOLVED_RELEASE: {
+    label: 'Resolved — funds released to seller',
+    color: 'bg-[#dcfce7] text-[#15803d]',
+    description: 'The dispute was reviewed and the held funds were released to the seller.',
+  },
+  DISMISSED: {
+    label: 'Dismissed',
+    color: 'bg-gray-100 text-gray-700',
+    description: 'The dispute was reviewed and dismissed. The order continues from its previous step.',
+  },
 };
 
 interface Order {
@@ -71,8 +103,31 @@ interface Order {
     unitPriceCentavos: number;
     listing: { id: string; title: string; condition: string; type: string; media: { url: string; kind: string }[] };
   }>;
-  payments: Array<{ id: string; provider: string; method: string | null; status: string; amountCentavos: number; providerPaymentId: string | null; paidAt: string | null }>;
-  dispute: { id: string; status: string; reason: string; openedById: string } | null;
+  payments: Array<{
+    id: string;
+    provider: string;
+    method: string | null;
+    status: string;
+    amountCentavos: number;
+    providerPaymentId: string | null;
+    paidAt: string | null;
+    refunds?: Array<{
+      id: string;
+      amountCentavos: number;
+      status: string;
+      reason: string;
+      createdAt: string;
+    }>;
+  }>;
+  dispute: {
+    id: string;
+    status: string;
+    reason: string;
+    openedById: string;
+    createdAt?: string;
+    resolutionNotes?: string | null;
+    evidenceUrls?: string[] | null;
+  } | null;
   meetupSpot: { id: string; name: string; note: string; lat: number; lng: number; hours: string | null; photoUrl: string | null } | null;
   review: { id: string; rating: number; text: string; mediaUrls: string[] | null; sellerReply: string | null } | null;
 }
@@ -92,6 +147,19 @@ export default function OrderDetailPage() {
   const [processing, setProcessing] = useState(false);
   const [handoverCode, setHandoverCode] = useState<string | null>(null);
   const [codeLoading, setCodeLoading] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    status: string;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger: boolean;
+    error?: string;
+  } | null>(null);
+  const [showDisputeModal, setShowDisputeModal] = useState(false);
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeFiles, setDisputeFiles] = useState<File[]>([]);
+  const [disputeSubmitting, setDisputeSubmitting] = useState(false);
+  const [disputeError, setDisputeError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchOrder();
@@ -148,8 +216,7 @@ export default function OrderDetailPage() {
     }
   };
 
-  const handleUpdateStatus = async (status: string, confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+  const runStatusUpdate = async (status: string) => {
     setProcessing(true);
     setError(null);
     try {
@@ -158,17 +225,36 @@ export default function OrderDetailPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        fetchOrder();
+        setConfirmDialog(null);
+        await fetchOrder();
       } else {
-        const err = await res.json();
-        setError(err.error || 'Failed to update order');
+        const message = data.error || 'Failed to update order';
+        setError(message);
+        setConfirmDialog((prev) => (prev ? { ...prev, error: message } : prev));
       }
     } catch (e) {
-      setError('Failed to update order');
+      const message = 'Failed to update order';
+      setError(message);
+      setConfirmDialog((prev) => (prev ? { ...prev, error: message } : prev));
     } finally {
       setProcessing(false);
     }
+  };
+
+  const handleUpdateStatus = (status: string, confirmText?: string) => {
+    if (confirmText) {
+      setConfirmDialog({
+        status,
+        title: status === 'CANCELLED' ? 'Cancel this order?' : 'Release funds to seller?',
+        message: confirmText,
+        confirmLabel: status === 'CANCELLED' ? 'Cancel order' : 'Confirm & release',
+        danger: status === 'CANCELLED',
+      });
+      return;
+    }
+    void runStatusUpdate(status);
   };
 
   const handleRevealHandoverCode = async () => {
@@ -189,8 +275,75 @@ export default function OrderDetailPage() {
     }
   };
 
-  const handleCancelOrder = async () => {
-    await handleUpdateStatus('CANCELLED', 'Are you sure you want to cancel this order?');
+  const handleCancelOrder = () => {
+    const paidOnline = (order?.payments || []).some(
+      (p) => (p.status === 'PAID' || p.status === 'PARTIALLY_REFUNDED') && p.method !== 'cash'
+    );
+    handleUpdateStatus(
+      'CANCELLED',
+      paidOnline
+        ? 'Cancel this order? The amount paid online will be refunded automatically via PayMongo. This cannot be undone.'
+        : 'Are you sure you want to cancel this order? This cannot be undone.'
+    );
+  };
+
+  const handleEvidenceSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(event.target.files || []);
+    const combined = [...disputeFiles, ...selected].slice(0, 5);
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (combined.some((file) => file.type && !allowed.includes(file.type))) {
+      setDisputeError('Evidence photos must be JPEG, PNG, or WebP images.');
+      return;
+    }
+    const oversized = combined.find((file) => file.size > 5 * 1024 * 1024);
+    if (oversized) {
+      setDisputeError(`${oversized.name} is larger than 5MB.`);
+      return;
+    }
+    if (disputeFiles.length + selected.length > 5) {
+      setDisputeError('You can attach up to 5 evidence photos. Extra files were ignored.');
+    } else {
+      setDisputeError(null);
+    }
+    setDisputeFiles(combined);
+    event.target.value = '';
+  };
+
+  const handleSubmitDispute = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const reason = disputeReason.trim();
+    if (reason.length < 10) {
+      setDisputeError('Please describe the problem in at least 10 characters.');
+      return;
+    }
+    if (reason.length > 2000) {
+      setDisputeError('Keep the description under 2000 characters.');
+      return;
+    }
+    setDisputeSubmitting(true);
+    setDisputeError(null);
+    try {
+      const formData = new FormData();
+      formData.append('reason', reason);
+      disputeFiles.forEach((file) => formData.append('evidence', file));
+      const res = await fetch(`/api/orders/${orderId}/dispute`, {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDisputeError(data.error || 'Could not open the dispute.');
+        return;
+      }
+      setShowDisputeModal(false);
+      setDisputeReason('');
+      setDisputeFiles([]);
+      await fetchOrder();
+    } catch {
+      setDisputeError('Network error. Please try again.');
+    } finally {
+      setDisputeSubmitting(false);
+    }
   };
 
   if (loading) {
@@ -223,16 +376,50 @@ export default function OrderDetailPage() {
   const currentUserId = (session?.user as any)?.id;
   const isAdmin = (session?.user as any)?.role === 'ADMIN';
   const statusConfig = STATUS_CONFIG[order.status] || { label: order.status, color: 'bg-gray-100 text-gray-700', icon: <Package2 className="w-4 h-4" />, description: '' };
-  const isBuyer = !!currentUserId && (currentUserId === order.buyer.id || isAdmin);
+  const isActualBuyer = !!currentUserId && currentUserId === order.buyer.id;
+  const isBuyer = isActualBuyer || isAdmin;
   const isSeller = !!currentUserId && currentUserId === order.seller.id;
   const canConfirm = (isBuyer || isSeller) && ['READY_FOR_MEETUP', 'IN_PROGRESS'].includes(order.status);
-  const canCancel = (isBuyer || isSeller) && ['PENDING_PAYMENT', 'PAID_HELD', 'READY_FOR_MEETUP'].includes(order.status);
+  const canCancel =
+    (isActualBuyer && ['PENDING_PAYMENT', 'PAID_HELD'].includes(order.status)) ||
+    ((isSeller || isAdmin) &&
+      ['PENDING_PAYMENT', 'PAID_HELD', 'READY_FOR_MEETUP', 'IN_PROGRESS'].includes(order.status));
   const canReview = !!currentUserId && currentUserId === order.buyer.id && ['DELIVERED', 'COMPLETED'].includes(order.status) && !order.review;
   const canMarkReady = isSeller && order.status === 'PAID_HELD';
   const canMarkInProgress = isSeller && ['PAID_HELD', 'READY_FOR_MEETUP'].includes(order.status);
   const canComplete = (isBuyer || isAdmin) && order.status === 'DELIVERED';
   const canViewHandoverCode = isBuyer && ['PAID_HELD', 'READY_FOR_MEETUP', 'IN_PROGRESS'].includes(order.status);
   const canEnterHandoverCode = canConfirm;
+
+  const disputeEligibility = validateDisputeOpening(order);
+  const canOpenDispute =
+    isActualBuyer &&
+    !order.dispute &&
+    ['PAID_HELD', 'READY_FOR_MEETUP', 'IN_PROGRESS', 'DELIVERED'].includes(order.status) &&
+    disputeEligibility.ok;
+  const disputeBlockedReason =
+    isActualBuyer &&
+    !order.dispute &&
+    ['PAID_HELD', 'READY_FOR_MEETUP', 'IN_PROGRESS', 'DELIVERED'].includes(order.status) &&
+    !disputeEligibility.ok
+      ? disputeEligibility.error
+      : null;
+  const disputeWindowEnd = disputeWindowEndsAt(order);
+  const disputeInfo = order.dispute
+    ? DISPUTE_STATUS_CONFIG[order.dispute.status] ?? {
+        label: order.dispute.status,
+        color: 'bg-gray-100 text-gray-700',
+        description: '',
+      }
+    : null;
+  const totalRefunded = order.payments.reduce(
+    (sum, payment) =>
+      sum +
+      (payment.refunds || [])
+        .filter((refund) => refund.status !== 'FAILED')
+        .reduce((s, refund) => s + refund.amountCentavos, 0),
+    0
+  );
 
   return (
     <div className="min-h-screen bg-[#f5faf6] px-4 py-8">
@@ -439,6 +626,72 @@ export default function OrderDetailPage() {
               </div>
             )}
 
+            {/* Dispute Details */}
+            {order.dispute && disputeInfo && (
+              <div className="bg-white rounded-2xl border border-rose-200 p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-lg font-bold text-[#0c1f13] flex items-center gap-2">
+                    <AlertTriangle className="w-5 h-5 text-rose-600" />
+                    Dispute
+                  </h2>
+                  <span className={cn('px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider', disputeInfo.color)}>
+                    {disputeInfo.label}
+                  </span>
+                </div>
+
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700 mb-1">
+                    Buyer&apos;s reason
+                  </p>
+                  <p className="text-sm text-[#0c1f13] whitespace-pre-wrap">{order.dispute.reason}</p>
+                  {order.dispute.createdAt && (
+                    <p className="text-[11px] text-[#4b7a5e] mt-2">
+                      Opened {new Date(order.dispute.createdAt).toLocaleString('en-PH')}
+                    </p>
+                  )}
+                </div>
+
+                {Array.isArray(order.dispute.evidenceUrls) && order.dispute.evidenceUrls.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#4b7a5e] mb-2">
+                      Evidence ({order.dispute.evidenceUrls.length})
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {order.dispute.evidenceUrls.map((url, index) => (
+                        <a
+                          key={`${url}-${index}`}
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block aspect-video rounded-xl overflow-hidden border border-[#bbf7d0] bg-[#f5faf6] hover:border-[#16a34a] transition-colors"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={url}
+                            alt={`Dispute evidence ${index + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {order.dispute.resolutionNotes && (
+                  <div className="p-4 rounded-xl bg-[#f5faf6] border border-[#bbf7d0]">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#4b7a5e] mb-1">
+                      Resolution notes
+                    </p>
+                    <p className="text-sm text-[#0c1f13] whitespace-pre-wrap">
+                      {order.dispute.resolutionNotes}
+                    </p>
+                  </div>
+                )}
+
+                <p className="text-xs text-[#4b7a5e]">{disputeInfo.description}</p>
+              </div>
+            )}
+
             {/* Handover Code */}
             {(canViewHandoverCode || canEnterHandoverCode) && (
               <div className="bg-white rounded-2xl border border-[#bbf7d0] p-6 space-y-4">
@@ -558,6 +811,34 @@ export default function OrderDetailPage() {
                     Cancel Order
                   </button>
                 )}
+                {canOpenDispute && (
+                  <button
+                    onClick={() => {
+                      setDisputeError(null);
+                      setShowDisputeModal(true);
+                    }}
+                    disabled={processing}
+                    className="px-4 py-2.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold text-sm hover:bg-amber-100 transition-colors disabled:opacity-50 flex items-center gap-2"
+                  >
+                    <Scale className="w-4 h-4" />
+                    Open Dispute
+                  </button>
+                )}
+                {canOpenDispute && disputeWindowEnd && (
+                  <p className="w-full text-xs text-[#4b7a5e]">
+                    Disputes for this order can be opened until{' '}
+                    {new Date(disputeWindowEnd).toLocaleString('en-PH', {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    .
+                  </p>
+                )}
+                {disputeBlockedReason && (
+                  <p className="w-full text-xs text-[#4b7a5e]">{disputeBlockedReason}</p>
+                )}
                 {canReview && (
                   <div className="w-full sm:w-auto space-y-2">
                     <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
@@ -595,10 +876,10 @@ export default function OrderDetailPage() {
                     Coordinate the meetup with the buyer and get the 6-digit handover code from them at handover. Enter it in the Handover Code card once the meetup is in progress to confirm delivery.
                   </p>
                 )}
-                {order.dispute && (
+                {order.dispute && disputeInfo && (
                   <span className="px-4 py-2.5 rounded-xl bg-rose-100 text-rose-700 font-semibold text-sm flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4" />
-                    Dispute Open
+                    {disputeInfo.label}
                   </span>
                 )}
               </div>
@@ -627,6 +908,12 @@ export default function OrderDetailPage() {
                   <span className="font-display font-bold text-[#0c1f13]">Total</span>
                   <span className="font-display font-black text-xl text-[#15803d]">{formatPHP(order.totalCentavos)}</span>
                 </div>
+                {totalRefunded > 0 && (
+                  <div className="flex justify-between text-rose-700">
+                    <span>Refunds</span>
+                    <span className="font-semibold">-{formatPHP(totalRefunded)}</span>
+                  </div>
+                )}
               </div>
 
               {/* Payment Status */}
@@ -636,11 +923,44 @@ export default function OrderDetailPage() {
                   Payment Status
                 </h3>
                 {order.payments.map(p => (
-                  <div key={p.id} className="flex items-center justify-between text-xs">
-                    <span className="text-[#4b7a5e] capitalize">{p.provider} {p.method ? `(${p.method})` : ''}</span>
-                    <span className={cn('font-semibold px-2 py-0.5 rounded-full text-[10px]', p.status === 'PAID' ? 'bg-[#dcfce7] text-[#15803d]' : p.status === 'FAILED' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700')}>
-                      {p.status}
-                    </span>
+                  <div key={p.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[#4b7a5e] capitalize">{p.provider} {p.method ? `(${p.method})` : ''}</span>
+                      <span className={cn(
+                        'font-semibold px-2 py-0.5 rounded-full text-[10px]',
+                        p.status === 'PAID'
+                          ? 'bg-[#dcfce7] text-[#15803d]'
+                          : p.status === 'FAILED'
+                            ? 'bg-rose-100 text-rose-700'
+                            : p.status === 'REFUNDED' || p.status === 'PARTIALLY_REFUNDED'
+                              ? 'bg-blue-100 text-blue-700'
+                              : 'bg-amber-100 text-amber-700'
+                      )}>
+                        {p.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    {(p.refunds || []).map(refund => (
+                      <div key={refund.id} className="flex items-center justify-between gap-2 pl-2 text-[11px]">
+                        <span className="text-[#4b7a5e]">
+                          Refund · {new Date(refund.createdAt).toLocaleDateString('en-PH')}
+                        </span>
+                        <span className="font-mono-data font-semibold text-[#15803d] whitespace-nowrap">
+                          {formatPHP(refund.amountCentavos)}{' '}
+                          <span
+                            className={cn(
+                              'uppercase text-[9px] font-bold',
+                              refund.status === 'PROCESSED'
+                                ? 'text-[#15803d]'
+                                : refund.status === 'FAILED'
+                                  ? 'text-rose-600'
+                                  : 'text-amber-700'
+                            )}
+                          >
+                            {refund.status}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>
@@ -664,6 +984,205 @@ export default function OrderDetailPage() {
           </div>
         </div>
       </div>
+
+      {confirmDialog && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-[#052e16]/50 backdrop-blur-sm"
+            onClick={() => !processing && setConfirmDialog(null)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={confirmDialog.title}
+            className="relative w-full max-w-md bg-white rounded-2xl border border-[#bbf7d0] shadow-2xl p-6 space-y-4"
+          >
+            <h2 className="font-display text-xl font-black text-[#0c1f13]">
+              {confirmDialog.title}
+            </h2>
+            <p className="text-sm text-[#4b7a5e] whitespace-pre-wrap">{confirmDialog.message}</p>
+
+            {confirmDialog.error && (
+              <p role="alert" className="flex items-start gap-1.5 text-xs text-rose-600">
+                <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                {confirmDialog.error}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#bbf7d0]/60">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                disabled={processing}
+                className="px-4 py-2 rounded-xl border border-[#bbf7d0] text-sm font-semibold text-[#4b7a5e] hover:bg-[#f7fdf9] disabled:opacity-60"
+              >
+                Go back
+              </button>
+              <button
+                type="button"
+                onClick={() => void runStatusUpdate(confirmDialog.status)}
+                disabled={processing}
+                className={cn(
+                  'px-4 py-2 rounded-xl text-white text-sm font-semibold disabled:opacity-60 inline-flex items-center gap-2',
+                  confirmDialog.danger
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-[#16a34a] hover:bg-[#15803d]'
+                )}
+              >
+                {processing && <Loader2 className="w-4 h-4 animate-spin" />}
+                {confirmDialog.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDisputeModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-[#052e16]/50 backdrop-blur-sm"
+            onClick={() => !disputeSubmitting && setShowDisputeModal(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Open a dispute"
+            className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-[#bbf7d0] shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-black text-[#0c1f13] flex items-center gap-2">
+                  <Scale className="w-5 h-5 text-amber-600" />
+                  Open a dispute
+                </h2>
+                <p className="text-xs text-[#4b7a5e] mt-1">
+                  Order {order.orderNumber} · funds stay held in escrow while an admin reviews your
+                  claim.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDisputeModal(false)}
+                disabled={disputeSubmitting}
+                aria-label="Close dispute dialog"
+                className="p-1.5 rounded-lg text-[#4b7a5e] hover:bg-[#f0fdf4] hover:text-[#0c1f13] disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitDispute} className="space-y-4">
+              <label className="block">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#4b7a5e] mb-1">
+                  What went wrong?
+                </span>
+                <textarea
+                  value={disputeReason}
+                  onChange={(e) => setDisputeReason(e.target.value)}
+                  rows={4}
+                  maxLength={2000}
+                  required
+                  placeholder="Describe the issue: item not as described, missing item, seller no-show, service not delivered, etc."
+                  className="w-full px-3 py-2 rounded-xl border border-[#bbf7d0] bg-[#f9fdfa] text-sm text-[#0c1f13] focus:outline-none focus:ring-2 focus:ring-[#16a34a]/30 focus:border-[#16a34a] resize-none"
+                />
+                <span className="block text-[11px] text-[#4b7a5e] mt-1">
+                  {disputeReason.trim().length}/2000 characters (minimum 10)
+                </span>
+              </label>
+
+              <div>
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-[#4b7a5e] mb-1">
+                  Evidence photos (optional, up to 5)
+                </span>
+                <label
+                  className={cn(
+                    'inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-[#bbf7d0] bg-[#f9fdfa] text-xs font-semibold text-[#15803d] cursor-pointer hover:border-[#16a34a]',
+                    (disputeFiles.length >= 5 || disputeSubmitting) &&
+                      'opacity-50 cursor-not-allowed'
+                  )}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Add photos
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    className="sr-only"
+                    onChange={handleEvidenceSelect}
+                    disabled={disputeFiles.length >= 5 || disputeSubmitting}
+                  />
+                </label>
+                <p className="text-[11px] text-[#4b7a5e] mt-1">
+                  JPEG, PNG, or WebP; up to 5MB each. Photos help admins verify what happened.
+                </p>
+
+                {disputeFiles.length > 0 && (
+                  <ul className="mt-2 space-y-1.5">
+                    {disputeFiles.map((file, index) => (
+                      <li
+                        key={`${file.name}-${file.size}-${index}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#f5faf6] border border-[#bbf7d0] text-xs"
+                      >
+                        <span className="text-[#0c1f13] truncate">{file.name}</span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="text-[#4b7a5e] font-mono-data">
+                            {(file.size / 1024).toFixed(0)} KB
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDisputeFiles((prev) => prev.filter((_, i) => i !== index))
+                            }
+                            disabled={disputeSubmitting}
+                            aria-label={`Remove ${file.name}`}
+                            className="p-0.5 rounded text-[#4b7a5e] hover:text-rose-600 hover:bg-rose-50"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {disputeError && (
+                <p role="alert" className="flex items-start gap-1.5 text-xs text-rose-600">
+                  <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  {disputeError}
+                </p>
+              )}
+
+              <p className="text-[11px] text-[#4b7a5e] bg-[#f5faf6] border border-[#bbf7d0] rounded-xl p-3">
+                Disputes are reviewed by an admin within the 72-hour window. If the claim is upheld
+                you may receive a full or partial refund; if the seller is found not at fault the
+                held funds are released to them. False disputes may affect your Trust Score.
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#bbf7d0]/60">
+                <button
+                  type="button"
+                  onClick={() => setShowDisputeModal(false)}
+                  disabled={disputeSubmitting}
+                  className="px-4 py-2 rounded-xl border border-[#bbf7d0] text-sm font-semibold text-[#4b7a5e] hover:bg-[#f7fdf9] disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={disputeSubmitting || disputeReason.trim().length < 10}
+                  className="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 disabled:opacity-50 inline-flex items-center gap-2"
+                >
+                  {disputeSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Submit dispute
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
   Settings,
   Loader2,
   CheckCircle2,
+  RotateCcw,
 } from 'lucide-react';
 
 async function getAdminSession() {
@@ -161,12 +162,20 @@ export default async function AdminDashboardPage() {
               badge={stats.pendingVerifications}
             />
             <AdminActionCard
-              title="Reports & Disputes"
-              description="Moderate reports and disputes"
+              title="Reports"
+              description="Moderate community reports"
               href="/admin/reports"
               icon={<AlertTriangle className="w-6 h-6" />}
               color="bg-rose-100 text-rose-700"
-              badge={stats.totalReports + stats.pendingDisputes}
+              badge={stats.totalReports}
+            />
+            <AdminActionCard
+              title="Disputes & Refunds"
+              description="Resolve order disputes and issue refunds"
+              href="/admin/disputes"
+              icon={<RotateCcw className="w-6 h-6" />}
+              color="bg-blue-100 text-blue-700"
+              badge={stats.pendingDisputes}
             />
             <AdminActionCard
               title="Manage Users"

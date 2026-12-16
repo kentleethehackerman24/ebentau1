@@ -40,6 +40,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
   DISPUTED: { label: 'Disputed', color: 'bg-rose-100 text-rose-800', icon: <AlertTriangle className="w-3.5 h-3.5" /> },
   REFUND_PENDING: { label: 'Refund Pending', color: 'bg-orange-100 text-orange-800', icon: <RotateCcw className="w-3.5 h-3.5" /> },
   REFUNDED: { label: 'Refunded', color: 'bg-gray-100 text-gray-700', icon: <RotateCcw className="w-3.5 h-3.5" /> },
+  PARTIALLY_REFUNDED: { label: 'Partially Refunded', color: 'bg-amber-100 text-amber-800', icon: <RotateCcw className="w-3.5 h-3.5" /> },
 };
 
 interface Order {
@@ -112,7 +113,7 @@ function OrdersPageContent() {
             <p className="text-sm text-[#4b7a5e]">Track and manage your purchases and sales</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {['All', 'PENDING_PAYMENT', 'PAID_HELD', 'READY_FOR_MEETUP', 'IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'DISPUTED', 'CANCELLED'].map(status => (
+            {['All', 'PENDING_PAYMENT', 'PAID_HELD', 'READY_FOR_MEETUP', 'IN_PROGRESS', 'DELIVERED', 'COMPLETED', 'DISPUTED', 'REFUND_PENDING', 'REFUNDED', 'PARTIALLY_REFUNDED', 'CANCELLED'].map(status => (
               <button
                 key={status}
                 onClick={() => { setActiveStatus(status); setPagination(p => ({ ...p, page: 1 })); }}

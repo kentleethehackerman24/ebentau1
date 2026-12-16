@@ -60,6 +60,20 @@ export function notificationHref(
           ? `/admin/reports/${encodeURIComponent(String(payload.reportId))}`
           : '/admin/reports'
         : detail;
+    case 'DISPUTE_OPENED':
+      return isAdmin && payload.disputeId
+        ? `/admin/disputes/${encodeURIComponent(String(payload.disputeId))}`
+        : withId('/orders', payload.orderId, '/orders');
+    case 'DISPUTE_RESOLVED':
+    case 'REFUND_PROCESSED':
+      return withId('/orders', payload.orderId, '/orders');
+    case 'REFUND_FAILED':
+      if (isAdmin) {
+        return payload.disputeId
+          ? `/admin/disputes/${encodeURIComponent(String(payload.disputeId))}`
+          : '/admin/payments';
+      }
+      return withId('/orders', payload.orderId, '/orders');
     case 'MODERATION_WARNING':
     case 'MODERATION_ACTION':
       return '/profile';
