@@ -7,12 +7,12 @@ const figures = [
   {
     title: 'Figure A. e-benTAU Core Marketplace and Payment ERD',
     image: 'erd-thesis-core-gv.png',
-    note: 'Identity, business, listing, order, escrow, wallet, review, and moderation entities.',
+    note: 'Identity, business, listing, order, escrow, refunds, disputes, wallet, review, and moderation entities.',
   },
   {
     title: 'Figure B. e-benTAU Community, Tutoring, and Moderation ERD',
     image: 'erd-thesis-community-gv.png',
-    note: 'Needs board, tutoring, events, promotions, messaging, reports, sanctions, and appeals.',
+    note: 'Needs board, tutoring, events, promotions, messaging, safe map, reports, sanctions, appeals, and assistant chat.',
   },
 ];
 

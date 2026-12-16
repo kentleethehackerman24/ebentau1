@@ -22,14 +22,14 @@ const diagrams = [
     source: 'erd-thesis-core.mmd',
     title: 'e-benTAU Core Marketplace and Payment ERD',
     subtitle:
-      'Identity, business, listing, order, escrow, wallet, review, and moderation entities derived from the Prisma schema.',
+      'Identity, business, listing, order, escrow, refunds, disputes, wallet, review, and moderation entities derived from the Prisma schema.',
   },
   {
     id: 'community',
     source: 'erd-thesis-community.mmd',
     title: 'e-benTAU Community, Tutoring, and Moderation ERD',
     subtitle:
-      'Needs board, tutoring, events, promotions, messaging, reports, sanctions, appeals, and audit entities derived from the Prisma schema.',
+      'Needs board, tutoring, events, promotions, messaging, safe map, reports, sanctions, appeals, assistant chat, and audit entities derived from the Prisma schema.',
   },
 ];
 

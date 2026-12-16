@@ -37,13 +37,14 @@ digraph e_benTAU_core_erd {
   CATEGORY [label="CATEGORY\nid (PK)\nname (UK)"];
   LISTING [label="LISTING\nid (PK)\nsellerId (FK)\ncategoryId (FK)\ntitle\npriceCentavos\nstatus"];
   LISTING_MEDIA [label="LISTING_MEDIA\nid (PK)\nlistingId (FK)\nkind\nurl"];
-  ORDER [label="ORDER\nid (PK)\nbuyerId (FK)\nsellerId (FK)\nstatus\ntotalCentavos\nmeetupCodeHash"];
+  ORDER [label="ORDER\nid (PK)\norderNumber (UK)\nbuyerId (FK)\nsellerId (FK)\nstatus\nsubtotalCentavos\nfeeCentavos\ntotalCentavos\npaymentMethod"];
   ORDER_ITEM [label="ORDER_ITEM\nid (PK)\norderId (FK)\nlistingId (FK)\ntitleSnapshot\nqty"];
-  PAYMENT [label="PAYMENT\nid (PK)\norderId (FK)\nprovider\nstatus\namountCentavos"];
-  REFUND [label="REFUND\nid (PK)\npaymentId (FK)\namountCentavos"];
-  DISPUTE [label="DISPUTE\nid (PK)\norderId (FK, UK)\nstatus"];
+  PAYMENT [label="PAYMENT\nid (PK)\norderId (FK)\nprovider\nproviderPaymentId\nmethod\nstatus\namountCentavos"];
+  REFUND [label="REFUND\nid (PK)\npaymentId (FK)\namountCentavos\nreason\nproviderRefundId\nstatus"];
+  DISPUTE [label="DISPUTE\nid (PK)\norderId (FK, UK)\nopenedById\nreason\nevidenceUrls\nstatus\nresolutionNotes\nresolvedById"];
+  WEBHOOK_EVENT [label="WEBHOOK_EVENT\nid (PK)\neventId (UK)\ntype\nprocessedAt"];
   WALLET [label="WALLET\nid (PK)\nuserId (FK, UK)\nbalanceCentavos"];
-  LEDGER_ENTRY [label="LEDGER_ENTRY\nid (PK)\nwalletId (FK)\norderId (FK)\ntype\namountCentavos"];
+  LEDGER_ENTRY [label="LEDGER_ENTRY\nid (PK)\nwalletId (FK)\norderId (FK)\ntype\namountCentavos\nbalanceAfter"];
   REVIEW [label="REVIEW\nid (PK)\norderId (FK, UK)\nreviewerId (FK)\nrevieweeId (FK)\nrating"];
   SAFE_SPOT [label="SAFE_SPOT\nid (PK)\nname\nlat\nlng"];
   REPORT [label="REPORT\nid (PK)\nreporterId (FK)\ntargetType\nstatus"];
@@ -59,6 +60,7 @@ digraph e_benTAU_core_erd {
   USER -> WALLET [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..1", label="owns"];
   USER -> REVIEW [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="writes"];
   USER -> REVIEW [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="receives"];
+  USER -> DISPUTE [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="opens"];
   USER -> REPORT [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="files"];
   USER -> SANCTION [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="receives"];
   USER -> APPEAL [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="files"];

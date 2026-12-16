@@ -112,6 +112,17 @@ erDiagram
         string name
         float lat
         float lng
+        float pinX "nullable"
+        float pinY "nullable"
+    }
+    HAZARD_SPOT {
+        string id PK
+        string name
+        string reason
+        string tip "nullable"
+        float pinX "nullable"
+        float pinY "nullable"
+        boolean active
     }
     EVENT {
         string id PK

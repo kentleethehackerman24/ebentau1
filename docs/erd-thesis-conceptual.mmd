@@ -16,6 +16,7 @@ erDiagram
     USER ||--o{ EVENT : organizes
     USER ||--o{ CONVERSATION_MEMBER : joins
     USER ||--o{ MESSAGE : sends
+    USER ||--o{ DISPUTE : opens
     USER ||--o{ REPORT : files
     USER ||--o{ SANCTION : receives
     USER ||--o{ APPEAL : files
@@ -25,6 +26,8 @@ erDiagram
     LISTING ||--o{ ORDER_ITEM : ordered_as
     ORDER ||--|{ ORDER_ITEM : contains
     ORDER ||--o{ PAYMENT : paid_by
+    PAYMENT ||--o{ REFUND : refunded_by
+    ORDER ||--o| DISPUTE : may_have
     ORDER ||--o{ LEDGER_ENTRY : posts
     ORDER ||--o| REVIEW : reviewed_by
     SAFE_SPOT ||--o{ ORDER : hosts

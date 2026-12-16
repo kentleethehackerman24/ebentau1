@@ -38,6 +38,7 @@ digraph e_benTAU_conceptual_erd {
   USER -> TUTORING_SESSION [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="learns"];
   USER -> EVENT [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="organizes"];
   USER -> MESSAGE [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="sends"];
+  USER -> DISPUTE [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="opens"];
   USER -> REPORT [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="files"];
   USER -> SANCTION [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="receives"];
 
@@ -45,6 +46,8 @@ digraph e_benTAU_conceptual_erd {
   LISTING -> ORDER_ITEM [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="ordered as"];
   ORDER -> ORDER_ITEM [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="1..*", label="contains"];
   ORDER -> PAYMENT [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="paid by"];
+  PAYMENT -> REFUND [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="refunded by"];
+  ORDER -> DISPUTE [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..1", label="may have"];
   ORDER -> LEDGER_ENTRY [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="posts"];
   WALLET -> LEDGER_ENTRY [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="tracks"];
   SAFE_SPOT -> ORDER [dir=both, arrowtail=tee, arrowhead=crow, taillabel="1", headlabel="0..*", label="hosts meetup"];

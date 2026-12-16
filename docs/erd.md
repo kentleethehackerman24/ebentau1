@@ -10,7 +10,7 @@ These are the figures inserted into the revised Chapter 3 manuscript. They use c
 
 | Diagram | Source | PNG | Vector / print |
 |---------|--------|-----|----------------|
-| Conceptual overview | [`erd-thesis-conceptual.dot`](erd-thesis-conceptual.dot) | [`erd-thesis-conceptual-gv.png`](erd-thesis-conceptual-gv.png) | [`erd-thesis-conceptual-gv.pdf`](erd-thesis-conceptual-gv.pdf) |
+| Conceptual overview | [`erd-thesis-conceptual.dot`](erd-thesis-conceptual.dot) | [`erd-thesis-conceptual-gv.png`](erd-thesis-conceptual-gv.png) | [`erd-thesis-conceptual-gv.pdf`](erd-thesis-conceptual-gv.pdf) · [`svg`](erd-thesis-conceptual-gv.svg) |
 | Core marketplace and payment | [`erd-thesis-core.dot`](erd-thesis-core.dot) | [`erd-thesis-core-gv.png`](erd-thesis-core-gv.png) | [`erd-thesis-core-gv.pdf`](erd-thesis-core-gv.pdf) · [`svg`](erd-thesis-core-gv.svg) |
 | Community, tutoring, and moderation | [`erd-thesis-community.dot`](erd-thesis-community.dot) | [`erd-thesis-community-gv.png`](erd-thesis-community-gv.png) | [`erd-thesis-community-gv.pdf`](erd-thesis-community-gv.pdf) · [`svg`](erd-thesis-community-gv.svg) |
 | Combined print set | — | — | [`erd-thesis-combined-gv.pdf`](erd-thesis-combined-gv.pdf) |
@@ -25,6 +25,8 @@ dot -Tpdf -o docs/erd-thesis-core-gv.pdf docs/erd-thesis-core.dot
 dot -Tpng -Gdpi=220 -o docs/erd-thesis-community-gv.png docs/erd-thesis-community.dot
 dot -Tpdf -o docs/erd-thesis-community-gv.pdf docs/erd-thesis-community.dot
 dot -Tpng -Gdpi=220 -o docs/erd-thesis-conceptual-gv.png docs/erd-thesis-conceptual.dot
+dot -Tsvg -o docs/erd-thesis-conceptual-gv.svg docs/erd-thesis-conceptual.dot
+dot -Tpdf -o docs/erd-thesis-conceptual-gv.pdf docs/erd-thesis-conceptual.dot
 ```
 
 ## Mermaid source diagrams
@@ -36,7 +38,7 @@ The `.mmd` files are maintained as editable source/backup versions (`erd-thesis-
 ```mermaid
 erDiagram
     %% ==================== USER & PROFILE ====================
-    User ||--|| SellerProfile : "has"
+    User ||--o| SellerProfile : "has"
     User ||--o{ Business : "owns"
     User ||--o{ BusinessSupporter : "supports"
     User ||--o{ Listing : "sells"
@@ -44,13 +46,13 @@ erDiagram
     User ||--o{ Order : "sells"
     User ||--o{ Favorite : "favorites"
     User ||--o{ CartItem : "has"
-    User ||--|| Wallet : "has"
+    User ||--o| Wallet : "has"
     User ||--o{ Payout : "requests"
     User ||--o{ Review : "writes"
     User ||--o{ Review : "receives"
     User ||--o{ NeedThread : "posts"
     User ||--o{ NeedComment : "comments"
-    User ||--|| TutorProfile : "is"
+    User ||--o| TutorProfile : "is"
     User ||--o{ TutoringSession : "teaches"
     User ||--o{ TutoringSession : "learns"
     User ||--o{ Material : "uploads"
@@ -66,12 +68,15 @@ erDiagram
     User ||--o{ Appeal : "files"
     User ||--o{ Notification : "receives"
     User ||--o{ AuditLog : "performs"
+    User ||--o{ AssistantChat : "has"
+    User ||--o{ Dispute : "opens"
 
     User {
         string id PK "CUID"
         enum role "STUDENT/EMPLOYEE/ADMIN/MODERATOR"
-        enum status "PENDING/VERIFIED/REJECTED/SUSPENDED"
+        enum status "PENDING/VERIFIED/REJECTED/SUSPENDED/BANNED"
         string email UK "TAU email"
+        string username UK?
         string passwordHash "bcrypt"
         string fullName
         string schoolIdNumber UK
@@ -79,11 +84,14 @@ erDiagram
         string courseOrDept
         string phone "PH format"
         string avatarUrl?
+        string coverUrl?
         string bio?
         string socialHandle?
-        float trustScore @default(4.0)
+        float trustScore @default(0)
         json trustInputsJson?
         datetime restrictedUntil?
+        datetime messagingRestrictedUntil?
+        datetime featuresRestrictedUntil?
         string rejectionReason?
         datetime emailVerified?
         string emailVerificationToken? UK
@@ -162,9 +170,12 @@ erDiagram
         int stock @default(1)
         int slots @default(0)
         int turnaroundDays @default(1)
-        enum status "DRAFT/ACTIVE/SOLD_OUT/HIDDEN/REMOVED"
+        enum status "DRAFT/PENDING_REVIEW/ACTIVE/REJECTED/SOLD_OUT/HIDDEN/REMOVED"
         int views @default(0)
         json meetupSpotIds?
+        string reviewedById?
+        datetime reviewedAt?
+        string rejectionReason?
         datetime createdAt
         datetime updatedAt
     }
@@ -197,10 +208,10 @@ erDiagram
     %% ==================== ORDERS & PAYMENTS ====================
     Order ||--o{ OrderItem : "contains"
     Order ||--o{ Payment : "paidVia"
-    Order ||--o{ Dispute : "has"
-    Order ||--o{ Review : "reviewedBy"
+    Order ||--o| Dispute : "has"
+    Order ||--o| Review : "reviewedBy"
     Order ||--o{ LedgerEntry : "generates"
-    Order ||--|| Conversation : "has"
+    Order ||--o| Conversation : "has"
     Order ||--o{ Message : "discusses"
 
     Order {
@@ -257,25 +268,27 @@ erDiagram
         datetime createdAt
     }
 
+    Payment ||--o{ Refund : "refunds"
+
     Refund {
         string id PK
         string paymentId FK
         int amountCentavos
         string reason
         string providerRefundId?
-        string status @default("PROCESSED")
+        string status @default("PROCESSED") "PROCESSED/PENDING/FAILED"
         datetime createdAt
     }
 
     Dispute {
         string id PK
         string orderId FK UK
-        string openedById FK
+        string openedById "buyer user id (logical reference)"
         string reason
-        json evidenceUrls?
+        json evidenceUrls? "up to 5 evidence photo URLs"
         enum status "OPEN/INVESTIGATING/RESOLVED_REFUND/RESOLVED_RELEASE/DISMISSED"
         string resolutionNotes?
-        string resolvedById?
+        string resolvedById? "admin user id (logical reference)"
         datetime createdAt
         datetime updatedAt
     }
@@ -362,6 +375,7 @@ erDiagram
         int etaDays?
         string listingId FK?
         json attachments?
+        json likedBy?
         datetime createdAt
         datetime updatedAt
     }
@@ -453,11 +467,11 @@ erDiagram
         enum type "PRODUCT/POSTER/VIDEO/ANNOUNCEMENT"
         string title
         string mediaKey
-        string targetType "LISTING/BUSINESS/EVENT"
-        string targetId
+        string targetType? "LISTING/BUSINESS/EVENT"
+        string targetId?
         datetime startsAt
         datetime endsAt
-        string status @default("ACTIVE")
+        string status @default("PENDING_REVIEW")
         datetime createdAt
     }
 
@@ -474,14 +488,27 @@ erDiagram
         float lng
         string photoUrl?
         string hours?
+        float pinX? "campus map pin X (0-100)"
+        float pinY? "campus map pin Y (0-100)"
         boolean active @default(true)
         datetime createdAt
+    }
+
+    HazardSpot {
+        string id PK
+        string name
+        string reason
+        string tip?
+        float pinX?
+        float pinY?
+        boolean active @default(true)
+        datetime createdAt
+        datetime updatedAt
     }
 
     %% ==================== MESSAGES ====================
     Conversation ||--o{ ConversationMember : "has"
     Conversation ||--o{ Message : "contains"
-    Conversation ||--|| Order : "for"
 
     Conversation {
         string id PK
@@ -496,6 +523,8 @@ erDiagram
         string conversationId FK
         string userId FK
         datetime lastReadAt
+        boolean hidden @default(false)
+        datetime hiddenAt?
         @@unique(conversationId, userId)
     }
 
@@ -585,6 +614,13 @@ erDiagram
         json valueJson
         datetime updatedAt
     }
+
+    AssistantChat {
+        string id PK
+        string userId FK
+        json messagesJson
+        datetime createdAt
+    }
 ```
 
 ## Key Relationships Summary
@@ -600,7 +636,10 @@ erDiagram
 | User | TutorProfile | 1:1 | Optional |
 | Listing | OrderItem | 1:N | Snapshot at purchase |
 | Order | Payment | 1:N | Multiple attempts possible |
-| Order | Dispute | 1:1 | Optional |
+| Payment | Refund | 1:N | Full, partial, cancellation, and dispute refunds |
+| Order | Dispute | 1:1 | Optional; 72-hour window after meetup/delivery |
+| User | Dispute | 1:N | Opened by buyer (`openedById`, logical reference) |
+| User | AssistantChat | 1:N | Saved AI assistant conversations |
 | NeedThread | NeedComment | 1:N | Includes proposals |
 | TutorProfile | TutoringSession | 1:N | As tutor |
 | Event | EventRsvp | 1:N | Attendees |
@@ -609,25 +648,36 @@ erDiagram
 ## Indexes & Constraints
 
 ### Unique Constraints
-- `User.email`, `User.schoolIdNumber`
+- `User.email`, `User.username`, `User.schoolIdNumber`
 - `User.emailVerificationToken`, `User.passwordResetToken`
+- `SellerProfile.userId`, `Wallet.userId`, `TutorProfile.userId`
 - `Business.slug`
 - `Category.name`, `Category.slug`
+- `BusinessSupporter(businessId, userId)`
 - `Favorite(userId, listingId)`
 - `CartItem(userId, listingId)`
 - `Review.orderId`
+- `Order.orderNumber`
+- `Dispute.orderId`
+- `WebhookEvent.eventId`
+- `Conversation.orderId`
 - `ConversationMember(conversationId, userId)`
 - `Block(blockerId, blockedId)`
 - `EventRsvp(eventId, userId)`
+- `Appeal.sanctionId`
 
 ### Important Indexes
-- `Listing.status`, `Listing.createdAt`
-- `Order.status`, `Order.createdAt`
-- `Order.buyerId`, `Order.sellerId`
-- `Payment.providerPaymentId`
-- `NeedThread.status`, `NeedThread.createdAt`
-- `TutorProfile.status`
-- `Message.conversationId`, `Message.createdAt`
+- `Listing(status, createdAt)`, `Listing(sellerId, status)`, `Listing(categoryId, status)`
+- `Order(buyerId, createdAt)`, `Order(sellerId, createdAt)`, `Order(status, createdAt)`
+- `Review(revieweeId, createdAt)`, `Review(reviewerId, createdAt)`
+- `TutorProfile(status, createdAt)`
+- `Event(startsAt)`, `Event(status, startsAt)`
+- `Promotion(status, startsAt)`, `Promotion(ownerId, status)`
+- `Conversation(updatedAt)`
+- `ConversationMember(userId, hidden)`
+- `Message(conversationId, createdAt)`, `Message(senderId, createdAt)`
+- `Notification(userId, createdAt)`, `Notification(userId, isRead)`
+- `AuditLog(actorId, createdAt)`, `AuditLog(action, createdAt)`
 - `Report.status`, `Report.createdAt`
 - `AuditLog.createdAt`
 - `Notification.userId`, `Notification.isRead`

@@ -1,6 +1,6 @@
 erDiagram
     %% ==================== USER & PROFILE ====================
-    User ||--|| SellerProfile : "has"
+    User ||--o| SellerProfile : "has"
     User ||--o{ Business : "owns"
     User ||--o{ BusinessSupporter : "supports"
     User ||--o{ Listing : "sells"
@@ -8,13 +8,13 @@ erDiagram
     User ||--o{ Order : "sells"
     User ||--o{ Favorite : "favorites"
     User ||--o{ CartItem : "has"
-    User ||--|| Wallet : "has"
+    User ||--o| Wallet : "has"
     User ||--o{ Payout : "requests"
     User ||--o{ Review : "writes"
     User ||--o{ Review : "receives"
     User ||--o{ NeedThread : "posts"
     User ||--o{ NeedComment : "comments"
-    User ||--|| TutorProfile : "is"
+    User ||--o| TutorProfile : "is"
     User ||--o{ TutoringSession : "teaches"
     User ||--o{ TutoringSession : "learns"
     User ||--o{ Material : "uploads"
@@ -30,12 +30,15 @@ erDiagram
     User ||--o{ Appeal : "files"
     User ||--o{ Notification : "receives"
     User ||--o{ AuditLog : "performs"
+    User ||--o{ AssistantChat : "has"
+    User ||--o{ Dispute : "opens"
 
     User {
         string id PK "CUID"
         enum role "STUDENT/EMPLOYEE/ADMIN/MODERATOR"
-        enum status "PENDING/VERIFIED/REJECTED/SUSPENDED"
+        enum status "PENDING/VERIFIED/REJECTED/SUSPENDED/BANNED"
         string email UK "TAU email"
+        string username UK
         string passwordHash "bcrypt"
         string fullName
         string schoolIdNumber UK
@@ -43,11 +46,14 @@ erDiagram
         string courseOrDept
         string phone "PH format"
         string avatarUrl
+        string coverUrl
         string bio
         string socialHandle
-        float trustScore "default 4.0"
+        float trustScore "default 0"
         json trustInputsJson
         datetime restrictedUntil
+        datetime messagingRestrictedUntil
+        datetime featuresRestrictedUntil
         string rejectionReason
         datetime emailVerified
         string emailVerificationToken UK
@@ -125,9 +131,12 @@ erDiagram
         int stock "default 1"
         int slots "default 0"
         int turnaroundDays "default 1"
-        enum status "DRAFT/ACTIVE/SOLD_OUT/HIDDEN/REMOVED"
+        enum status "DRAFT/PENDING_REVIEW/ACTIVE/REJECTED/SOLD_OUT/HIDDEN/REMOVED"
         int views "default 0"
         json meetupSpotIds
+        string reviewedById "nullable"
+        datetime reviewedAt "nullable"
+        string rejectionReason "nullable"
         datetime createdAt
         datetime updatedAt
     }
@@ -158,10 +167,11 @@ erDiagram
     %% ==================== ORDERS & PAYMENTS ====================
     Order ||--o{ OrderItem : "contains"
     Order ||--o{ Payment : "paidVia"
-    Order ||--o{ Dispute : "has"
-    Order ||--o{ Review : "reviewedBy"
+    Payment ||--o{ Refund : "refunds"
+    Order ||--o| Dispute : "has"
+    Order ||--o| Review : "reviewedBy"
     Order ||--o{ LedgerEntry : "generates"
-    Order ||--|| Conversation : "has"
+    Order ||--o| Conversation : "has"
     Order ||--o{ Message : "discusses"
 
     Order {
@@ -231,7 +241,7 @@ erDiagram
     Dispute {
         string id PK
         string orderId FK "UK"
-        string openedById FK
+        string openedById "buyer user id (logical reference)"
         string reason
         json evidenceUrls
         enum status "OPEN/INVESTIGATING/RESOLVED_REFUND/RESOLVED_RELEASE/DISMISSED"
@@ -413,11 +423,11 @@ erDiagram
         enum type "PRODUCT/POSTER/VIDEO/ANNOUNCEMENT"
         string title
         string mediaKey
-        string targetType "LISTING/BUSINESS/EVENT"
-        string targetId
+        string targetType "nullable; LISTING/BUSINESS/EVENT"
+        string targetId "nullable"
         datetime startsAt
         datetime endsAt
-        string status "default ACTIVE"
+        string status "default PENDING_REVIEW"
         datetime createdAt
     }
 
@@ -434,14 +444,27 @@ erDiagram
         float lng
         string photoUrl
         string hours
+        float pinX "nullable; campus map pin X (0-100)"
+        float pinY "nullable; campus map pin Y (0-100)"
         boolean active "default true"
         datetime createdAt
+    }
+
+    HazardSpot {
+        string id PK
+        string name
+        string reason
+        string tip
+        float pinX
+        float pinY
+        boolean active "default true"
+        datetime createdAt
+        datetime updatedAt
     }
 
     %% ==================== MESSAGES ====================
     Conversation ||--o{ ConversationMember : "has"
     Conversation ||--o{ Message : "contains"
-    Conversation ||--|| Order : "for"
 
     Conversation {
         string id PK
@@ -456,6 +479,8 @@ erDiagram
         string conversationId FK
         string userId FK
         datetime lastReadAt
+        boolean hidden "default false"
+        datetime hiddenAt "nullable"
     }
 
     Message {
@@ -542,4 +567,11 @@ erDiagram
         string key PK
         json valueJson
         datetime updatedAt
+    }
+
+    AssistantChat {
+        string id PK
+        string userId FK
+        json messagesJson
+        datetime createdAt
     }

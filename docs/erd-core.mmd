@@ -7,10 +7,11 @@ erDiagram
     USER ||--o{ FAVORITE : "adds"
     USER ||--o{ ORDER : "buys"
     USER ||--o{ ORDER : "sells"
-    USER ||--|| WALLET : "owns"
+    USER ||--o| WALLET : "owns"
     USER ||--o{ PAYOUT : "withdraws"
     USER ||--o{ REVIEW : "writes"
     USER ||--o{ REVIEW : "receives"
+    USER ||--o{ DISPUTE : "opens"
     USER ||--o{ NOTIFICATION : "receives"
     USER ||--o{ REPORT : "files"
     USER ||--o{ SANCTION : "receives"
@@ -26,7 +27,7 @@ erDiagram
     ORDER ||--o| DISPUTE : "may have"
     ORDER ||--o| REVIEW : "reviewed by"
     ORDER ||--o{ LEDGER_ENTRY : "posts"
-    ORDER ||--o| SAFE_SPOT : "meetup at"
+    SAFE_SPOT ||--o{ ORDER : "meetup for"
     PAYMENT ||--o{ REFUND : "refunded by"
     WALLET ||--o{ LEDGER_ENTRY : "tracks"
     REPORT ||--o{ SANCTION : "results in"
@@ -37,8 +38,8 @@ erDiagram
         string email UK "TAU email"
         string schoolIdNumber UK
         enum role "STUDENT EMPLOYEE ADMIN MODERATOR"
-        enum status "PENDING VERIFIED REJECTED SUSPENDED"
-        float trustScore "default 4.0"
+        enum status "PENDING VERIFIED REJECTED SUSPENDED BANNED"
+        float trustScore "default 0"
     }
     SELLER_PROFILE {
         string id PK
@@ -64,7 +65,7 @@ erDiagram
         string categoryId FK
         enum type "PRODUCT SERVICE"
         int priceCentavos
-        enum status "DRAFT ACTIVE SOLD_OUT HIDDEN REMOVED"
+        enum status "DRAFT PENDING_REVIEW ACTIVE REJECTED SOLD_OUT HIDDEN REMOVED"
     }
     LISTING_MEDIA {
         string id PK
@@ -83,8 +84,11 @@ erDiagram
         string buyerId FK
         string sellerId FK
         enum source "LISTING PROPOSAL TUTORING COMMISSION"
-        enum status "PENDING_PAYMENT PAID_HELD READY_FOR_MEETUP IN_PROGRESS DELIVERED COMPLETED CANCELLED"
+        enum status "PENDING_PAYMENT PAID_HELD READY_FOR_MEETUP IN_PROGRESS DELIVERED COMPLETED CANCELLED EXPIRED DISPUTED REFUND_PENDING REFUNDED PARTIALLY_REFUNDED"
+        int subtotalCentavos
+        int feeCentavos
         int totalCentavos
+        enum paymentMethod "PAYMONGO CASH_MEETUP"
         string meetupCodeHash
     }
     ORDER_ITEM {
@@ -98,18 +102,35 @@ erDiagram
         string id PK
         string orderId FK
         string provider "PAYMONGO"
-        enum status "CREATED PAID FAILED REFUNDED"
+        string providerPaymentId "nullable"
+        string method "gcash card grab_pay maya cash"
+        enum status "CREATED PAID FAILED REFUNDED PARTIALLY_REFUNDED"
         int amountCentavos
     }
     REFUND {
         string id PK
         string paymentId FK
         int amountCentavos
+        string reason
+        string providerRefundId "nullable"
+        string status "PROCESSED PENDING FAILED"
+        datetime createdAt
     }
     DISPUTE {
         string id PK
         string orderId FK "unique"
+        string openedById "buyer user id"
+        string reason
+        json evidenceUrls "nullable"
         enum status "OPEN INVESTIGATING RESOLVED_REFUND RESOLVED_RELEASE DISMISSED"
+        string resolutionNotes "nullable"
+        string resolvedById "nullable admin user id"
+    }
+    WEBHOOK_EVENT {
+        string id PK
+        string eventId UK
+        string type
+        datetime processedAt
     }
     WALLET {
         string id PK
@@ -141,6 +162,8 @@ erDiagram
         string name
         float lat
         float lng
+        float pinX "nullable"
+        float pinY "nullable"
     }
     NOTIFICATION {
         string id PK
@@ -151,7 +174,7 @@ erDiagram
     REPORT {
         string id PK
         string reporterId FK
-        string targetType "USER LISTING THREAD MESSAGE REVIEW"
+        string targetType "USER LISTING BUSINESS THREAD COMMENT MESSAGE TUTOR EVENT REVIEW"
         enum status "OPEN REVIEWING UPHELD DISMISSED"
     }
     SANCTION {

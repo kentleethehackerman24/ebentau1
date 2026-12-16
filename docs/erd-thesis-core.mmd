@@ -1,6 +1,5 @@
 erDiagram
-    direction TB
-    %% e-benTAU core marketplace, order, payment, and trust ERD.
+    %% e-benTAU core marketplace, order, payment, escrow, refund, and dispute ERD.
     %% Derived from prisma/schema.prisma. Key attributes only for print readability.
 
     USER ||--o| SELLER_PROFILE : has
@@ -11,6 +10,7 @@ erDiagram
     USER ||--o| WALLET : owns
     USER ||--o{ REVIEW : writes
     USER ||--o{ REVIEW : receives
+    USER ||--o{ DISPUTE : opens
     USER ||--o{ REPORT : files
     USER ||--o{ SANCTION : receives
     USER ||--o{ APPEAL : files
@@ -80,11 +80,15 @@ erDiagram
 
     ORDER {
         string id PK
+        string orderNumber UK
         string buyerId FK
         string sellerId FK
-        enum status "PENDING_PAYMENT PAID_HELD READY_FOR_MEETUP IN_PROGRESS DELIVERED COMPLETED CANCELLED"
+        enum status "PENDING_PAYMENT PAID_HELD READY_FOR_MEETUP IN_PROGRESS DELIVERED COMPLETED CANCELLED EXPIRED DISPUTED REFUND_PENDING REFUNDED PARTIALLY_REFUNDED"
+        int subtotalCentavos
+        int feeCentavos
         int totalCentavos
-        string meetupCodeHash
+        enum paymentMethod "PAYMONGO CASH_MEETUP"
+        datetime completedAt "nullable"
     }
 
     ORDER_ITEM {
@@ -99,20 +103,41 @@ erDiagram
         string id PK
         string orderId FK
         string provider "PAYMONGO"
-        enum status "CREATED PAID FAILED REFUNDED"
+        string providerPaymentId "nullable"
+        string method "gcash card grab_pay maya cash"
+        enum status "CREATED PAID FAILED REFUNDED PARTIALLY_REFUNDED"
         int amountCentavos
+        datetime paidAt "nullable"
     }
 
     REFUND {
         string id PK
         string paymentId FK
         int amountCentavos
+        string reason
+        string providerRefundId "nullable"
+        string status "PROCESSED PENDING FAILED"
+        datetime createdAt
     }
 
     DISPUTE {
         string id PK
         string orderId FK "unique"
+        string openedById "buyer user id"
+        string reason
+        json evidenceUrls "nullable; up to 5 photos"
         enum status "OPEN INVESTIGATING RESOLVED_REFUND RESOLVED_RELEASE DISMISSED"
+        string resolutionNotes "nullable"
+        string resolvedById "nullable; admin user id"
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    WEBHOOK_EVENT {
+        string id PK
+        string eventId UK
+        string type
+        datetime processedAt
     }
 
     WALLET {
@@ -127,6 +152,7 @@ erDiagram
         string orderId FK "nullable"
         string type "SALE PLATFORM_FEE REFUND PAYOUT ADJUSTMENT"
         int amountCentavos
+        int balanceAfter
     }
 
     REVIEW {

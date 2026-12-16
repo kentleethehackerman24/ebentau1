@@ -17,6 +17,7 @@ erDiagram
     USER ||--o{ APPEAL : files
     USER ||--o{ NOTIFICATION : receives
     USER ||--o{ AUDIT_LOG : performs
+    USER ||--o{ ASSISTANT_CHAT : chats
 
     BUSINESS ||--o{ EVENT : organizes
     CATEGORY ||--o{ NEED_THREAD : classifies
@@ -142,6 +143,18 @@ erDiagram
         string name
         float lat
         float lng
+        float pinX "nullable"
+        float pinY "nullable"
+        boolean active
+    }
+
+    HAZARD_SPOT {
+        string id PK
+        string name
+        string reason
+        string tip "nullable"
+        float pinX "nullable"
+        float pinY "nullable"
         boolean active
     }
 
@@ -149,7 +162,7 @@ erDiagram
         string id PK
         string buyerId FK
         string sellerId FK
-        enum status "PENDING_PAYMENT PAID_HELD READY_FOR_MEETUP IN_PROGRESS DELIVERED COMPLETED CANCELLED"
+        enum status "PENDING_PAYMENT PAID_HELD READY_FOR_MEETUP IN_PROGRESS DELIVERED COMPLETED CANCELLED EXPIRED DISPUTED REFUND_PENDING REFUNDED PARTIALLY_REFUNDED"
     }
 
     CONVERSATION {
@@ -163,6 +176,8 @@ erDiagram
         string conversationId FK
         string userId FK
         datetime lastReadAt
+        boolean hidden
+        datetime hiddenAt "nullable"
     }
 
     MESSAGE {
@@ -206,4 +221,12 @@ erDiagram
         string actorId FK "nullable"
         string action
         string entityType
+        string entityId "nullable"
+    }
+
+    ASSISTANT_CHAT {
+        string id PK
+        string userId FK
+        json messagesJson
+        datetime createdAt
     }
