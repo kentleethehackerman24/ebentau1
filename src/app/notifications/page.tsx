@@ -21,10 +21,16 @@ import {
   ArrowLeft,
   TrendingDown,
   RotateCcw,
+  Megaphone,
+  GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
-import { safeMessagePreview, sanitizePayload } from '@/lib/notificationText';
+import {
+  humanizeNotificationType,
+  safeMessagePreview,
+  sanitizePayload,
+} from '@/lib/notificationText';
 import { REALTIME_MODE } from '@/lib/realtimeMode';
 
 const TYPE_CONFIG: Record<string, { icon: React.ReactNode; color: string; label: string }> = {
@@ -58,6 +64,11 @@ const TYPE_CONFIG: Record<string, { icon: React.ReactNode; color: string; label:
   DISPUTE_RESOLVED: { icon: <CheckCircle2 className="w-4 h-4" />, color: 'bg-emerald-500', label: 'Dispute Resolved' },
   REFUND_PROCESSED: { icon: <RotateCcw className="w-4 h-4" />, color: 'bg-blue-500', label: 'Refund Processed' },
   REFUND_FAILED: { icon: <AlertTriangle className="w-4 h-4" />, color: 'bg-rose-500', label: 'Refund Failed' },
+  PROMOTION_PENDING: { icon: <Megaphone className="w-4 h-4" />, color: 'bg-amber-500', label: 'Promotion Review' },
+  PROMOTION_APPROVED: { icon: <Megaphone className="w-4 h-4" />, color: 'bg-emerald-500', label: 'Promotion Approved' },
+  PROMOTION_REJECTED: { icon: <AlertTriangle className="w-4 h-4" />, color: 'bg-rose-500', label: 'Promotion Update' },
+  TUTOR_APPLICATION: { icon: <GraduationCap className="w-4 h-4" />, color: 'bg-purple-500', label: 'Tutor Application' },
+  ORDER_PLACED: { icon: <ShoppingBag className="w-4 h-4" />, color: 'bg-blue-500', label: 'Order Placed' },
 };
 
 const ORDER_STATUS_TEXT: Record<string, string> = {
@@ -177,7 +188,11 @@ export default function NotificationsPage() {
         ? { preview: safeMessagePreview(notification.payloadJson.preview) }
         : {}),
     });
-    const config = TYPE_CONFIG[type] || { icon: <Bell className="w-4 h-4" />, color: 'bg-gray-500', label: 'Notification' };
+    const config = TYPE_CONFIG[type] || {
+      icon: <Bell className="w-4 h-4" />,
+      color: 'bg-gray-500',
+      label: humanizeNotificationType(type),
+    };
 
     switch (type) {
       case 'VERIFICATION_RESULT':
@@ -378,13 +393,84 @@ export default function NotificationsPage() {
             <p className="text-xs text-[#4b7a5e] mt-1">{payloadJson.message || 'A moderator has reviewed the report.'}</p>
           </div>
         );
-      default:
+      case 'PROMOTION_PENDING':
         return (
           <div>
-            <p className="font-semibold text-sm text-[#0c1f13]">{payloadJson.itemTitle || config.label}</p>
-            <p className="text-xs text-[#4b7a5e] mt-1">You have a new notification.</p>
+            <p className="font-semibold text-sm text-[#0c1f13]">
+              Promotion review needed{payloadJson.title ? `: ${payloadJson.title}` : ''}
+            </p>
+            <p className="text-xs text-[#4b7a5e] mt-1">
+              {payloadJson.ownerName || 'A member'} submitted a promotion for approval. Open
+              Events &amp; Promotions to approve or reject it.
+            </p>
           </div>
         );
+      case 'PROMOTION_APPROVED':
+        return (
+          <div>
+            <p className="font-semibold text-sm text-[#0c1f13]">
+              Promotion approved{payloadJson.title ? `: ${payloadJson.title}` : ''}
+            </p>
+            <p className="text-xs text-[#4b7a5e] mt-1">
+              {payloadJson.message || 'Your promotion is now live on the Promotions page.'}
+            </p>
+          </div>
+        );
+      case 'PROMOTION_REJECTED':
+        return (
+          <div>
+            <p className="font-semibold text-sm text-[#0c1f13]">
+              Promotion not approved{payloadJson.title ? `: ${payloadJson.title}` : ''}
+            </p>
+            <p className="text-xs text-[#4b7a5e] mt-1">
+              {String(payloadJson.message || '').trim() ||
+                'Your promotion was not approved. You can edit and resubmit it.'}
+            </p>
+          </div>
+        );
+      case 'TUTOR_APPLICATION':
+        return (
+          <div>
+            <p className="font-semibold text-sm text-[#0c1f13]">
+              Tutor application review needed
+              {payloadJson.applicantName ? `: ${payloadJson.applicantName}` : ''}
+            </p>
+            <p className="text-xs text-[#4b7a5e] mt-1">
+              {payloadJson.applicantName || 'A student'} applied to become a peer tutor. Open
+              Tutors to review the application.
+            </p>
+          </div>
+        );
+      case 'ORDER_PLACED':
+        return (
+          <div>
+            <p className="font-semibold text-sm text-[#0c1f13]">
+              New order placed{payloadJson.orderNumber ? `: ${payloadJson.orderNumber}` : ''}
+            </p>
+            {payloadJson.amount != null && (
+              <p className="text-xs font-mono-data font-semibold text-[#15803d] mt-1">
+                {formatPHP(payloadJson.amount)}
+              </p>
+            )}
+            <p className="text-xs text-[#4b7a5e] mt-1">
+              An order is waiting for payment. Open it to view the details.
+            </p>
+          </div>
+        );
+      default: {
+        const fallbackTitle = humanizeNotificationType(type);
+        const related = payloadJson.title || payloadJson.itemTitle;
+        return (
+          <div>
+            <p className="font-semibold text-sm text-[#0c1f13]">
+              {related ? `${fallbackTitle}: ${related}` : fallbackTitle}
+            </p>
+            <p className="text-xs text-[#4b7a5e] mt-1">
+              {payloadJson.message || 'Open to view the details of this update.'}
+            </p>
+          </div>
+        );
+      }
     }
   };
 
@@ -471,7 +557,11 @@ export default function NotificationsPage() {
         ) : (
           <div className="space-y-3">
             {filteredNotifications.map(notification => {
-              const config = TYPE_CONFIG[notification.type] || { icon: <Bell className="w-4 h-4" />, color: 'bg-gray-500', label: 'Notification' };
+              const config = TYPE_CONFIG[notification.type] || {
+                icon: <Bell className="w-4 h-4" />,
+                color: 'bg-gray-500',
+                label: humanizeNotificationType(notification.type),
+              };
               const link = getNotificationLink(notification);
 
               return (

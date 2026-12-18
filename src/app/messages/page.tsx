@@ -1035,10 +1035,7 @@ function MessagesPageContent() {
     <div className="flex h-full flex-col bg-[#f5faf6] dark:bg-[#0b1410] sm:h-auto sm:min-h-screen">
       <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col sm:space-y-4 sm:px-6 sm:py-8 lg:px-8">
         <div className="hidden sm:block">
-          <span className="font-mono-data text-xs uppercase tracking-wider text-[#15803d] dark:text-[#4ade80] font-bold">
-            Connect
-          </span>
-          <h1 className="font-display text-3xl sm:text-4xl font-black text-[#0c1f13] dark:text-[#e8f3ec] mt-1">
+          <h1 className="font-display text-3xl sm:text-4xl font-black text-[#0c1f13] dark:text-[#e8f3ec]">
             Messages
           </h1>
         </div>

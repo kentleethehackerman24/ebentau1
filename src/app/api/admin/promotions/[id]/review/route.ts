@@ -40,12 +40,22 @@ export async function POST(
     }
 
     const status = action === 'approve' ? 'ACTIVE' : 'REJECTED';
+    // An approved promotion whose window already passed would otherwise never
+    // appear on the public Promotions page, so roll it forward on approval.
+    const now = new Date();
+    const dateAdjusted = action === 'approve' && promo.endsAt < now;
     const updated = await prisma.promotion.update({
       where: { id },
-      data: { status },
+      data: {
+        status,
+        ...(dateAdjusted
+          ? { startsAt: now, endsAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) }
+          : {}),
+      },
       select: { id: true, status: true },
     });
 
+    const trimmedReason = reason?.trim();
     await prisma.notification.create({
       data: {
         userId: promo.owner.id,
@@ -56,7 +66,9 @@ export async function POST(
           message:
             action === 'approve'
               ? `Your promotion "${promo.title}" is now live.`
-              : `Your promotion "${promo.title}" was not approved. ${reason || ''}`,
+              : trimmedReason
+                ? `Your promotion "${promo.title}" was not approved. Reason: ${trimmedReason}`
+                : `Your promotion "${promo.title}" was not approved. You can edit and resubmit it.`,
         },
       },
     });

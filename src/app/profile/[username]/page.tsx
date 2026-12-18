@@ -194,13 +194,22 @@ export default async function ProfilePage({
                   </Link>
                 )}
                 {isOwnProfile && (
-                  <Link
-                    href="/settings"
-                    className="px-4 py-2 rounded-xl border border-[#bbf7d0] text-[#4b7a5e] font-semibold text-sm hover:border-[#15803d] hover:text-[#15803d] transition-colors flex items-center gap-2"
-                  >
-                    <Settings className="w-4 h-4" />
-                    Settings
-                  </Link>
+                  <>
+                    <Link
+                      href="/dashboard/seller"
+                      className="px-4 py-2 rounded-xl border border-[#bbf7d0] text-[#4b7a5e] font-semibold text-sm hover:border-[#15803d] hover:text-[#15803d] transition-colors flex items-center gap-2"
+                    >
+                      <Store className="w-4 h-4" />
+                      Seller Dashboard
+                    </Link>
+                    <Link
+                      href="/settings"
+                      className="px-4 py-2 rounded-xl border border-[#bbf7d0] text-[#4b7a5e] font-semibold text-sm hover:border-[#15803d] hover:text-[#15803d] transition-colors flex items-center gap-2"
+                    >
+                      <Settings className="w-4 h-4" />
+                      Settings
+                    </Link>
+                  </>
                 )}
               </div>
             </div>

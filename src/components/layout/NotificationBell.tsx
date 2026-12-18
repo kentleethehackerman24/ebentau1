@@ -17,10 +17,16 @@ import {
   Loader2,
   TrendingDown,
   RotateCcw,
+  Megaphone,
+  GraduationCap,
 } from 'lucide-react';
 import { formatPHP } from '@/lib/utils';
 import { notificationHref } from '@/lib/notificationLinks';
-import { safeMessagePreview, sanitizePayload } from '@/lib/notificationText';
+import {
+  humanizeNotificationType,
+  safeMessagePreview,
+  sanitizePayload,
+} from '@/lib/notificationText';
 import { REALTIME_MODE } from '@/lib/realtimeMode';
 
 interface NotificationItem {
@@ -63,8 +69,12 @@ function metaFor(notification: NotificationItem, isAdmin = false): NotificationM
       : {}),
   });
   const fallback: NotificationMeta = {
-    title: 'Notification',
-    body: 'You have a new notification.',
+    title: humanizeNotificationType(type),
+    body:
+      (typeof payloadJson?.message === 'string' && payloadJson.message) ||
+      (payloadJson?.title || payloadJson?.itemTitle
+        ? `About: ${payloadJson.title || payloadJson.itemTitle}. Open to view the details.`
+        : 'Open to view the details of this update.'),
     href: '/notifications',
     icon: Bell,
     tone: 'bg-[#f0fdf4] text-[#15803d]',
@@ -94,6 +104,16 @@ function metaFor(notification: NotificationItem, isAdmin = false): NotificationM
         href: '/tutoring',
         icon: AlertTriangle,
         tone: 'bg-rose-50 text-rose-700',
+      };
+    case 'TUTOR_APPLICATION':
+      return {
+        title: `Tutor application review needed${
+          payloadJson?.applicantName ? `: ${payloadJson.applicantName}` : ''
+        }`,
+        body: `${payloadJson?.applicantName || 'A student'} applied to become a peer tutor. Review the application.`,
+        href: '/admin/tutors',
+        icon: GraduationCap,
+        tone: 'bg-purple-50 text-purple-700',
       };
     case 'NEW_MESSAGE':
       return {
@@ -136,6 +156,19 @@ function metaFor(notification: NotificationItem, isAdmin = false): NotificationM
         href: `/orders/${payloadJson?.orderId ?? ''}`,
         icon: ShoppingBag,
         tone: 'bg-emerald-50 text-emerald-700',
+      };
+    case 'ORDER_PLACED':
+      return {
+        title: `New order placed${
+          payloadJson?.orderNumber ? `: ${payloadJson.orderNumber}` : ''
+        }`,
+        body:
+          payloadJson?.amount != null
+            ? `Order total ${formatPHP(payloadJson.amount)}. Complete payment to confirm it.`
+            : 'An order was placed and is waiting for payment.',
+        href: `/orders/${payloadJson?.orderId ?? ''}`,
+        icon: ShoppingBag,
+        tone: 'bg-blue-50 text-blue-700',
       };
     case 'ORDER_STATUS_CHANGED': {
       const previous = ORDER_STATUS_TEXT[payloadJson?.previousStatus] || 'Previous update';
@@ -203,6 +236,38 @@ function metaFor(notification: NotificationItem, isAdmin = false): NotificationM
         href: `/events/${payloadJson?.eventId ?? ''}`,
         icon: Calendar,
         tone: 'bg-pink-50 text-pink-700',
+      };
+    case 'PROMOTION_PENDING':
+      return {
+        title: `Promotion review needed${
+          payloadJson?.title ? `: ${payloadJson.title}` : ''
+        }`,
+        body: `${payloadJson?.ownerName || 'A member'} submitted a promotion for approval.`,
+        href: '/admin/events',
+        icon: Megaphone,
+        tone: 'bg-amber-50 text-amber-700',
+      };
+    case 'PROMOTION_APPROVED':
+      return {
+        title: `Promotion approved${payloadJson?.title ? `: ${payloadJson.title}` : ''}`,
+        body:
+          payloadJson?.message ||
+          'Your promotion is now live on the Promotions page.',
+        href: '/promotions',
+        icon: Megaphone,
+        tone: 'bg-emerald-50 text-emerald-700',
+      };
+    case 'PROMOTION_REJECTED':
+      return {
+        title: `Promotion not approved${
+          payloadJson?.title ? `: ${payloadJson.title}` : ''
+        }`,
+        body:
+          payloadJson?.message ||
+          'Your promotion was not approved. You can edit and resubmit it.',
+        href: '/promotions',
+        icon: AlertTriangle,
+        tone: 'bg-rose-50 text-rose-700',
       };
     case 'PAYOUT_RELEASED':
       return {
@@ -320,9 +385,7 @@ function metaFor(notification: NotificationItem, isAdmin = false): NotificationM
         tone: 'bg-orange-50 text-orange-700',
       };
     default:
-      return payloadJson?.itemTitle
-        ? { ...fallback, title: payloadJson.itemTitle }
-        : fallback;
+      return fallback;
   }
 }
 

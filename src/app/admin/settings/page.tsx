@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { ShieldCheck, Tag } from 'lucide-react';
+import AddCategoryForm from '@/components/admin/AddCategoryForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +27,11 @@ export default async function AdminSettingsPage() {
         </Link>
         <h1 className="font-display text-3xl font-black text-[#0c1f13]">Categories &amp; Fees</h1>
         <p className="text-sm text-[#4b7a5e] mt-1">
-          Platform configuration is stored in the database; change values with a migration or seed update.
+          Manage the categories students can pick for listings, services, and Needs Board threads.
         </p>
       </div>
+
+      <AddCategoryForm />
 
       <section className="bg-white rounded-2xl border border-[#bbf7d0] overflow-hidden">
         <div className="p-5 border-b border-[#bbf7d0] flex items-center gap-2">

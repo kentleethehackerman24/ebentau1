@@ -43,6 +43,7 @@ const NAV_LINKS = [
 
 const ACCOUNT_LINKS = [
   { href: '/profile', label: 'Profile', icon: UserIcon },
+  { href: '/dashboard/seller', label: 'Seller Dashboard', icon: Store },
   { href: '/trust-score', label: 'Trust Score', icon: Star },
   { href: '/favorites', label: 'Wishlist', icon: Heart },
   { href: '/orders', label: 'My Orders', icon: Package },

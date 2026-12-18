@@ -46,9 +46,6 @@ export async function GET(request: NextRequest) {
 
     if (myPromos && userId) {
       where.ownerId = userId;
-    } else {
-      where.startsAt = { lte: new Date() };
-      where.endsAt = { gte: new Date() };
     }
 
     const [promotions, total] = await Promise.all([

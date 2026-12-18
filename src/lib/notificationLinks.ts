@@ -38,6 +38,15 @@ export function notificationHref(
         : '/orders';
     case 'EVENT_PENDING':
       return isAdmin ? '/admin/events' : '/events';
+    case 'PROMOTION_PENDING':
+      return isAdmin ? '/admin/events' : detail;
+    case 'PROMOTION_APPROVED':
+    case 'PROMOTION_REJECTED':
+      return '/promotions';
+    case 'TUTOR_APPLICATION':
+      return isAdmin ? '/admin/tutors' : detail;
+    case 'ORDER_PLACED':
+      return withId('/orders', payload.orderId, '/orders');
     case 'EVENT_APPROVED':
     case 'EVENT_REJECTED':
     case 'EVENT_REMINDER':

@@ -23,6 +23,13 @@ export function sanitizeNotificationText(value: unknown, fallback = ''): string 
   return text.trim() || fallback;
 }
 
+/** Readable label for a notification type that has no custom handler yet. */
+export function humanizeNotificationType(type: unknown): string {
+  const raw = typeof type === 'string' ? type.replace(/_/g, ' ').trim().toLowerCase() : '';
+  if (!raw || raw === 'notification') return 'Account update';
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
 /** Chat notification previews: replace storage URLs with a friendly label. */
 export function safeMessagePreview(value: unknown): string {
   if (typeof value !== 'string') return 'New message';
