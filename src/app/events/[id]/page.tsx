@@ -100,7 +100,6 @@ export default async function EventDetailPage({
             <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 mb-6">
               <div className="flex-1">
                 <h1 className="font-display text-3xl font-black text-[#0c1f13]">{event.title}</h1>
-                <p className="text-sm text-[#4b7a5e] mt-2">{event.description}</p>
               </div>
               {isOrganizer && (
                 <div className="flex items-center gap-2">
@@ -112,6 +111,16 @@ export default async function EventDetailPage({
                   </Link>
                 </div>
               )}
+            </div>
+
+            {/* Full Description */}
+            <div className="p-4 sm:p-5 rounded-xl bg-[#f0fdf4] border border-[#bbf7d0] mb-6">
+              <h2 className="font-display text-base font-bold text-[#0c1f13] mb-2">
+                Event Description
+              </h2>
+              <p className="text-sm text-[#374151] leading-relaxed whitespace-pre-line">
+                {event.description || 'No description provided.'}
+              </p>
             </div>
 
             {/* Event Details Grid */}

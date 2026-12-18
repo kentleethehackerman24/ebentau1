@@ -677,6 +677,7 @@ model Promotion {
   ownerId    String
   type       PromoType @default(PRODUCT)
   title      String
+  description String?
   mediaKey   String
   targetType String?   // LISTING, BUSINESS, EVENT (optional for general promos)
   targetId   String?

@@ -15,6 +15,13 @@ type ListingStatus = 'DRAFT' | 'ACTIVE' | 'SOLD_OUT' | 'HIDDEN' | 'REMOVED';
 type TutorStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 type NeedStatus = 'OPEN' | 'AWARDED' | 'CLOSED';
 
+function daysFromNow(days: number, hour: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  date.setHours(hour, 0, 0, 0);
+  return date;
+}
+
 async function main() {
   // This seed wipes existing data and recreates demo accounts. Never let it run
   // against a real deployment by accident.
@@ -162,6 +169,21 @@ async function main() {
     prisma.event.create({ data: { id: 'event-spring-sellout-2026', organizerUserId: admin.id, title: 'TAU Spring Sell-Out: Books & Gear', description: 'Campus-wide sale of textbooks, notes, gadgets, and dorm essentials. Bring your unused items and find great deals from fellow TAU students.', type: 'CAMPUS_PROMO', startsAt: new Date('2026-12-12T09:00:00+08:00'), endsAt: new Date('2026-12-12T17:00:00+08:00'), locationTag: 'Administration Building Atrium', bannerUrl: '/images/events/spring-sellout.jpg', status: 'APPROVED' } }),
     prisma.event.create({ data: { id: 'event-study-skills-fair-2026', organizerUserId: admin.id, title: 'Thesis & Study Skills Fair', description: 'Learn research shortcuts, citation tools, and exam prep tips from peer tutors and the University Library team. Free for all verified TAU students.', type: 'CAMPUS_PROMO', startsAt: new Date('2026-12-18T13:00:00+08:00'), endsAt: new Date('2026-12-18T16:00:00+08:00'), locationTag: 'University Library Conference Room', bannerUrl: '/images/events/study-skills-fair.jpg', status: 'APPROVED' } }),
     prisma.event.create({ data: { id: 'event-campus-food-fest-2026', organizerUserId: admin.id, title: 'Campus Food Fest: Turon & Treats', description: 'Student food businesses serve freshly made turon, banana cue, and other campus favorites. Pre-order through the marketplace or buy on site.', type: 'POPUP_SHOP', startsAt: new Date('2026-12-20T10:00:00+08:00'), endsAt: new Date('2026-12-20T18:00:00+08:00'), locationTag: 'Campus Food Court', bannerUrl: '/images/events/campus-food-fest.jpg', status: 'APPROVED' } }),
+    prisma.event.create({
+      data: {
+        id: 'event-creative-startup-bazaar-2026',
+        organizerUserId: admin.id,
+        title: 'TAU Creative & Startup Bazaar 2026',
+        description:
+          'Join the TAU Creative & Startup Bazaar, a two-day campus showcase featuring student-run stalls, handmade crafts, startup ideas, and local food favorites.\n\nWhat to expect:\n• 30+ student booths with products, art, and pre-loved items\n• Live demos from student founders and campus organizations\n• Free mini-workshops on branding, pricing, and safe online selling\n• A cozy food corner featuring homemade treats from TAU student vendors\n\nWho can join: All verified TAU students, faculty, and staff are welcome. Bring your friends and support fellow student businesses!\n\nMeetup & safety: The bazaar is held at the Administration Building Atrium, a verified Safe Meetup Spot. Follow the on-site signs and use the e-benTAU handover code for any pre-ordered items.',
+        type: 'CAMPUS_PROMO',
+        startsAt: daysFromNow(3, 9),
+        endsAt: daysFromNow(4, 17),
+        locationTag: 'Administration Building Atrium',
+        bannerUrl: '/images/events/spring-sellout.jpg',
+        status: 'APPROVED',
+      },
+    }),
   ]);
   console.log(`  ✅ ${events.length} events`);
 

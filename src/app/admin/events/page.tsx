@@ -116,6 +116,11 @@ export default async function AdminEventsPage() {
                     <p className="text-xs text-[#4b7a5e] mt-0.5">
                       {promo.owner.fullName} • {promo.owner.courseOrDept} • {promo.type?.toLowerCase() || 'promotion'}
                     </p>
+                    {promo.description && (
+                      <p className="text-xs text-[#4b7a5e] mt-1.5 whitespace-pre-line leading-relaxed max-w-xl">
+                        {promo.description}
+                      </p>
+                    )}
                     <p className="text-[11px] text-[#7ba58c] font-mono-data mt-1">
                       {new Date(promo.startsAt).toLocaleDateString('en-PH')} – {new Date(promo.endsAt).toLocaleDateString('en-PH')}
                     </p>

@@ -146,7 +146,7 @@ export default async function EventsPage({
               >
                 <Link
                   href={`/events/${event.id}`}
-                  className="absolute inset-0 z-0"
+                  className="absolute inset-0 z-10"
                   aria-label={`View event ${event.title}`}
                 />
                 {/* Banner */}
@@ -175,7 +175,12 @@ export default async function EventsPage({
                     {event.title}
                   </h3>
 
-                  <p className="text-xs text-[#4b7a5e] line-clamp-2">{event.description}</p>
+                  <p className="text-xs text-[#4b7a5e] line-clamp-2 whitespace-pre-line">{event.description}</p>
+
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#15803d] group-hover:underline">
+                    View full description &amp; details
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#4b7a5e]">
                     <span className="flex items-center gap-1">
@@ -198,7 +203,7 @@ export default async function EventsPage({
                   <div className="pt-2 border-t border-[#bbf7d0]/60 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       {event.business ? (
-                        <Link href={`/businesses/${event.business.slug}`} className="relative z-10 flex items-center gap-1">
+                        <Link href={`/businesses/${event.business.slug}`} className="relative z-20 flex items-center gap-1">
                           <span className="w-6 h-6 rounded-lg bg-amber-100 flex items-center justify-center">
                             {event.business.logo ? (
                               <img src={event.business.logo} alt="" className="w-full h-full object-cover rounded" />
@@ -209,7 +214,7 @@ export default async function EventsPage({
                           <span className="font-medium text-[#0c1f13] truncate max-w-[120px]">{event.business.name}</span>
                         </Link>
                       ) : (
-                        <Link href={`/profile/${event.organizer?.id}`} className="relative z-10 flex items-center gap-1">
+                        <Link href={`/profile/${event.organizer?.id}`} className="relative z-20 flex items-center gap-1">
                           <div className="w-6 h-6 rounded-full bg-[#16a34a] text-white font-bold text-xs flex items-center justify-center font-mono-data">
                             {event.organizer?.fullName.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
                           </div>

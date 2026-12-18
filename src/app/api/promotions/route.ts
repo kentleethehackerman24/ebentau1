@@ -8,7 +8,12 @@ import { detectImageType, detectVideoType } from '@/lib/fileSignatures';
 import { storeUpload } from '@/lib/storage';
 
 const createPromotionSchema = z.object({
-  title: z.string().min(3, 'Title must be at least 3 characters').max(100),
+  title: z.string().trim().min(3, 'Title must be at least 3 characters').max(100),
+  description: z
+    .string()
+    .trim()
+    .min(10, 'Description must be at least 10 characters')
+    .max(5000, 'Description must be 5000 characters or less'),
   type: z.enum(['PRODUCT', 'POSTER', 'VIDEO', 'ANNOUNCEMENT']),
   targetType: z.enum(['LISTING', 'BUSINESS', 'EVENT']).optional(),
   targetId: z.string().cuid('Invalid target ID').optional(),
@@ -88,6 +93,7 @@ export async function POST(request: NextRequest) {
 
     const body = {
       title: field('title'),
+      description: field('description'),
       type: field('type'),
       targetType: field('targetType'),
       targetId: field('targetId'),
@@ -101,7 +107,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: parsed.error.errors[0].message }, { status: 400 });
     }
 
-    const { title, type, targetType, targetId, startsAt, endsAt } = parsed.data;
+    if (new Date(parsed.data.endsAt) <= new Date(parsed.data.startsAt)) {
+      return NextResponse.json({ error: 'End time must be after start time' }, { status: 400 });
+    }
+
+    const { title, description, type, targetType, targetId, startsAt, endsAt } = parsed.data;
     const userId = (session.user as any).id;
 
     // Validate the target only when one was supplied (general promos are allowed).
@@ -181,6 +191,7 @@ export async function POST(request: NextRequest) {
         ownerId: userId,
         type,
         title,
+        description,
         mediaKey,
         targetType,
         targetId,
@@ -215,7 +226,7 @@ export async function POST(request: NextRequest) {
         action: isAdmin ? 'PROMOTION_CREATED' : 'PROMOTION_SUBMITTED',
         entityType: 'Promotion',
         entityId: promotion.id,
-        metaJson: { title, type, targetType, targetId, status },
+        metaJson: { title, type, targetType, targetId, status, hasDescription: Boolean(description) },
       },
     });
 

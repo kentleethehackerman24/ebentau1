@@ -193,6 +193,11 @@ export default async function PromotionsPage({
                     <h3 className="font-semibold text-sm text-[#0c1f13] line-clamp-1 group-hover:text-[#16a34a] transition-colors">
                       {promo.title}
                     </h3>
+                    {promo.description && (
+                      <p className="text-xs text-[#4b7a5e] leading-relaxed whitespace-pre-line">
+                        {promo.description}
+                      </p>
+                    )}
                     <div className="flex items-center gap-2 text-xs text-[#4b7a5e]">
                       {promo.targetType === 'BUSINESS' &&
                       promo.targetId &&

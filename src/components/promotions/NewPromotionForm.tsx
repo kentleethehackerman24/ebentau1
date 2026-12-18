@@ -15,6 +15,7 @@ export default function NewPromotionForm({ embedded = false }: { embedded?: bool
   const router = useRouter();
   const [open, setOpen] = useState(embedded);
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [type, setType] = useState('PRODUCT');
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
@@ -32,10 +33,23 @@ export default function NewPromotionForm({ embedded = false }: { embedded?: bool
       setError('Please choose a poster or video.');
       return;
     }
+    if (description.trim().length < 10) {
+      setError('Please write a description of at least 10 characters.');
+      return;
+    }
+    if (!startsAt || !endsAt) {
+      setError('Please choose the start and end date/time.');
+      return;
+    }
+    if (new Date(endsAt) <= new Date(startsAt)) {
+      setError('The end date/time must be after the start date/time.');
+      return;
+    }
     setBusy(true);
     try {
       const fd = new FormData();
       fd.append('title', title);
+      fd.append('description', description.trim());
       fd.append('type', type);
       fd.append('startsAt', new Date(startsAt).toISOString());
       fd.append('endsAt', new Date(endsAt).toISOString());
@@ -52,6 +66,7 @@ export default function NewPromotionForm({ embedded = false }: { embedded?: bool
           : 'Submitted! An admin will review it before it appears publicly.'
       );
       setTitle('');
+      setDescription('');
       setMedia(null);
       setSubmitted(true);
       router.refresh();
@@ -142,6 +157,23 @@ export default function NewPromotionForm({ embedded = false }: { embedded?: bool
                 />
               </label>
             </div>
+
+            <label className="block">
+              <span className="block text-xs font-semibold text-[#4b7a5e] mb-1">Description</span>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                required
+                minLength={10}
+                maxLength={5000}
+                rows={4}
+                placeholder="Describe your business or stall — what you offer, promos, prices, and when customers can visit."
+                className="w-full px-3 py-2 rounded-xl border border-[#bbf7d0] text-sm resize-y"
+              />
+              <span className="block text-[11px] text-[#4b7a5e] mt-1">
+                Shown with your promotion so students know what you&apos;re offering. Minimum 10 characters.
+              </span>
+            </label>
 
             <label className="block">
               <span className="block text-xs font-semibold text-[#4b7a5e] mb-1 flex items-center gap-1">

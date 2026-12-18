@@ -208,7 +208,7 @@ export default function AdminCreatePostPanel() {
       setError('The end date/time must be after the start date/time.');
       return;
     }
-    if (!isBusinessPromotion && description.trim().length < 10) {
+    if (description.trim().length < 10) {
       setError('The description must be at least 10 characters.');
       return;
     }
@@ -227,6 +227,7 @@ export default function AdminCreatePostPanel() {
 
       if (isBusinessPromotion) {
         endpoint = '/api/promotions';
+        formData.append('description', description.trim());
         formData.append('type', promoType);
         formData.append('startsAt', new Date(startsAt).toISOString());
         formData.append('endsAt', new Date(endsAt).toISOString());
@@ -348,23 +349,25 @@ export default function AdminCreatePostPanel() {
               />
             </label>
 
-            {!isBusinessPromotion && (
-              <label className="block sm:col-span-2">
-                <span className="block text-xs font-semibold text-[#4b7a5e] mb-1">Description</span>
-                <textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  required
-                  minLength={10}
-                  maxLength={5000}
-                  rows={4}
-                  placeholder="What is happening, who should attend, and what should they expect?"
-                  className={`${inputClass} resize-none`}
-                  disabled={busy}
-                />
-                <span className="block text-[11px] text-[#4b7a5e] mt-1">Minimum 10 characters.</span>
-              </label>
-            )}
+            <label className="block sm:col-span-2">
+              <span className="block text-xs font-semibold text-[#4b7a5e] mb-1">Description</span>
+              <textarea
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                required
+                minLength={10}
+                maxLength={5000}
+                rows={4}
+                placeholder={
+                  isBusinessPromotion
+                    ? 'Describe what the business or stall offers, its promos, prices, and when customers can visit.'
+                    : 'What is happening, who should attend, and what should they expect?'
+                }
+                className={`${inputClass} resize-y`}
+                disabled={busy}
+              />
+              <span className="block text-[11px] text-[#4b7a5e] mt-1">Minimum 10 characters.</span>
+            </label>
 
             <label className="block">
               <span className="block text-xs font-semibold text-[#4b7a5e] mb-1">Starts</span>

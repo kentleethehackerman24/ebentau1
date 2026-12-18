@@ -198,6 +198,11 @@ export default async function HomePage() {
                 )}
                 <div className="p-4 space-y-2">
                   <h3 className="font-semibold text-sm text-[#0c1f13] line-clamp-1">{promo.title}</h3>
+                  {promo.description && (
+                    <p className="text-xs text-[#4b7a5e] leading-relaxed line-clamp-3 whitespace-pre-line">
+                      {promo.description}
+                    </p>
+                  )}
                   <p className="text-xs text-[#4b7a5e]">Posted by {promo.owner.fullName}</p>
                 </div>
               </div>
