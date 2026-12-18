@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { deleteStoredFile } from '@/lib/storage';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -106,5 +107,63 @@ export async function GET(
   } catch (error) {
     console.error('Event GET error:', error);
     return NextResponse.json({ error: 'Failed to fetch event' }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const session = await auth();
+    const user = session?.user as any;
+    if (!user || !isAdminUser(user)) {
+      return NextResponse.json({ error: 'Only administrators can delete events' }, { status: 403 });
+    }
+
+    const event = await prisma.event.findUnique({
+      where: { id: params.id },
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        status: true,
+        startsAt: true,
+        bannerUrl: true,
+      },
+    });
+    if (!event) {
+      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+    }
+
+    // EventRsvp rows cascade with the event. Remove any uploaded banner too,
+    // but never touch bundled static images such as /images/events/*.
+    await prisma.event.delete({ where: { id: event.id } });
+    if (
+      event.bannerUrl &&
+      (event.bannerUrl.startsWith('/uploads/') || /^https?:\/\//i.test(event.bannerUrl))
+    ) {
+      await deleteStoredFile(event.bannerUrl).catch(() => {});
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: 'EVENT_DELETED',
+        entityType: 'Event',
+        entityId: event.id,
+        metaJson: {
+          title: event.title,
+          type: event.type,
+          status: event.status,
+          startsAt: event.startsAt,
+        },
+      },
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Event DELETE error:', error);
+    return NextResponse.json({ error: 'Failed to delete event' }, { status: 500 });
   }
 }

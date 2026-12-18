@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ShieldCheck, Calendar, MapPin, Users, Megaphone, Heart } from 'lucide-react';
 import PromotionReviewActions from '@/components/admin/PromotionReviewActions';
 import EventReviewActions from '@/components/admin/EventReviewActions';
+import EventDeleteButton from '@/components/admin/EventDeleteButton';
 import AdminCreatePostPanel from '@/components/admin/AdminCreatePostPanel';
 
 export const dynamic = 'force-dynamic';
@@ -148,21 +149,28 @@ export default async function AdminEventsPage() {
           {events.map((event) => {
             const upcoming = event.endsAt >= now;
             return (
-              <Link key={event.id} href={`/events/${event.id}`} className="block">
-                <div className="bg-white rounded-2xl border border-[#bbf7d0] p-5 hover:border-[#16a34a] hover:shadow-md transition-all space-y-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="font-semibold text-base text-[#0c1f13] line-clamp-1">{event.title}</h2>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                      event.status === 'APPROVED'
-                        ? 'bg-[#dcfce7] text-[#15803d]'
-                        : event.status === 'REJECTED'
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-amber-100 text-amber-800'
-                    }`}>
-                      {event.status === 'APPROVED' ? 'Approved · Live' : event.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#4b7a5e] line-clamp-2">{event.description}</p>
+              <div
+                key={event.id}
+                className="bg-white rounded-2xl border border-[#bbf7d0] p-5 hover:border-[#16a34a] hover:shadow-md transition-all space-y-2"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <Link href={`/events/${event.id}`} className="min-w-0 flex-1 group">
+                    <h2 className="font-semibold text-base text-[#0c1f13] line-clamp-1 group-hover:text-[#16a34a] transition-colors">
+                      {event.title}
+                    </h2>
+                  </Link>
+                  <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                    event.status === 'APPROVED'
+                      ? 'bg-[#dcfce7] text-[#15803d]'
+                      : event.status === 'REJECTED'
+                        ? 'bg-rose-100 text-rose-800'
+                        : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {event.status === 'APPROVED' ? 'Approved · Live' : event.status}
+                  </span>
+                </div>
+                <Link href={`/events/${event.id}`} className="block space-y-2">
+                  <p className="text-xs text-[#4b7a5e] line-clamp-2 whitespace-pre-line">{event.description}</p>
                   <div className="flex flex-wrap gap-3 text-xs text-[#4b7a5e] pt-1">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5" />
@@ -181,8 +189,20 @@ export default async function AdminEventsPage() {
                   <p className="text-xs text-[#4b7a5e]">
                     By {event.business ? event.business.name : event.organizer?.fullName ?? 'Unknown'}
                   </p>
+                </Link>
+                <div className="pt-2 border-t border-[#bbf7d0]/60 flex items-center justify-between gap-3">
+                  <Link
+                    href={`/events/${event.id}`}
+                    className="text-xs font-semibold text-[#15803d] hover:underline"
+                  >
+                    View full description &amp; details
+                  </Link>
+                  <EventDeleteButton
+                    eventId={event.id}
+                    eventTitle={event.title}
+                  />
                 </div>
-              </Link>
+              </div>
             );
           })}
         </div>

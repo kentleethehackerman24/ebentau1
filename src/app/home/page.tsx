@@ -183,29 +183,43 @@ export default async function HomePage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {promotions.map((promo: typeof promotions[0]) => (
-              <div key={promo.id} className="rounded-2xl bg-white border border-[#bbf7d0] overflow-hidden hover:shadow-lg hover:border-[#16a34a] transition-all">
-                {promo.mediaKey && (
-                  <div className="relative aspect-video w-full overflow-hidden bg-gray-100">
-                    <img
-                      src={promo.mediaKey}
-                      alt={promo.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-semibold text-[#15803d] shadow-sm">
-                      {promo.type}
-                    </span>
-                  </div>
-                )}
-                <div className="p-4 space-y-2">
-                  <h3 className="font-semibold text-sm text-[#0c1f13] line-clamp-1">{promo.title}</h3>
-                  {promo.description && (
-                    <p className="text-xs text-[#4b7a5e] leading-relaxed line-clamp-3 whitespace-pre-line">
-                      {promo.description}
-                    </p>
+              <Link
+                key={promo.id}
+                href={`/promotions/${promo.id}`}
+                className="group block h-full"
+              >
+                <div className="h-full flex flex-col rounded-2xl bg-white border border-[#bbf7d0] overflow-hidden hover:shadow-lg hover:border-[#16a34a] transition-all">
+                  {promo.mediaKey && (
+                    <div className="relative aspect-video w-full overflow-hidden bg-gray-100 shrink-0">
+                      <img
+                        src={promo.mediaKey}
+                        alt={promo.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-semibold text-[#15803d] shadow-sm">
+                        {promo.type}
+                      </span>
+                    </div>
                   )}
-                  <p className="text-xs text-[#4b7a5e]">Posted by {promo.owner.fullName}</p>
+                  <div className="p-4 flex-1 flex flex-col gap-2">
+                    <h3 className="font-semibold text-sm text-[#0c1f13] line-clamp-1 group-hover:text-[#16a34a] transition-colors">
+                      {promo.title}
+                    </h3>
+                    {promo.description && (
+                      <p className="text-xs text-[#4b7a5e] leading-relaxed line-clamp-3 whitespace-pre-line">
+                        {promo.description}
+                      </p>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#15803d] group-hover:underline">
+                      View full description &amp; details
+                      <ArrowRight className="w-3 h-3" />
+                    </span>
+                    <p className="text-xs text-[#4b7a5e] mt-auto pt-2 border-t border-[#bbf7d0]/60">
+                      Posted by {promo.owner.fullName}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>

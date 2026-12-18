@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import Link from 'next/link';
-import { Star, Sparkles, Image as ImageIcon, Video, FileText, ChevronLeft, ChevronRight, User, Building2, ArrowLeft } from 'lucide-react';
+import { Star, Sparkles, Image as ImageIcon, Video, FileText, ChevronLeft, ChevronRight, Play, User, Building2, ArrowLeft } from 'lucide-react';
 
 const PROMO_TYPES = {
   PRODUCT: { label: 'Product', icon: Star, color: 'bg-blue-100 text-blue-700', activeColor: '#2563eb' },
@@ -152,103 +152,96 @@ export default async function PromotionsPage({
               const isVideoMedia = /\.(?:mp4|webm|mov)(?:$|\?)/i.test(promo.mediaKey || '');
               const ended = promo.endsAt < now;
 
-              const card = (
-                <div className="group rounded-2xl bg-white border border-[#bbf7d0] overflow-hidden hover:shadow-lg hover:border-[#16a34a] transition-all">
-                  {/* Media */}
-                  <div className="relative aspect-video w-full overflow-hidden bg-gray-100">
-                    {promo.mediaKey &&
-                      (isVideoMedia ? (
-                        <video
-                          src={promo.mediaKey}
-                          className="w-full h-full object-cover"
-                          controls
-                          muted
-                          playsInline
-                          preload="metadata"
-                        />
-                      ) : (
-                        <img
-                          src={promo.mediaKey}
-                          alt={promo.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ))}
-                    {!promo.mediaKey && (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <Icon className="w-12 h-12 text-[#bbf7d0]" />
-                      </div>
-                    )}
-                    <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-semibold text-[#15803d] shadow-sm flex items-center gap-1">
-                      <Icon className="w-3.5 h-3.5" />
-                      {config.label}
-                    </span>
-                    <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-[#052e16]/80 text-white font-mono-data text-[10px] font-semibold">
-                      {ended
-                        ? `Ended ${new Date(promo.endsAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`
-                        : `Until ${new Date(promo.endsAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`}
-                    </span>
-                  </div>
-
-                  <div className="p-4 space-y-2">
-                    <h3 className="font-semibold text-sm text-[#0c1f13] line-clamp-1 group-hover:text-[#16a34a] transition-colors">
-                      {promo.title}
-                    </h3>
-                    {promo.description && (
-                      <p className="text-xs text-[#4b7a5e] leading-relaxed whitespace-pre-line">
-                        {promo.description}
-                      </p>
-                    )}
-                    <div className="flex items-center gap-2 text-xs text-[#4b7a5e]">
-                      {promo.targetType === 'BUSINESS' &&
-                      promo.targetId &&
-                      targetBusinessInfo.get(promo.targetId) ? (
-                        <span className="flex items-center gap-1">
-                          <Building2 className="w-3.5 h-3.5" />
-                          {targetBusinessInfo.get(promo.targetId)!.name}
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <User className="w-3.5 h-3.5" />
-                          {promo.owner.fullName}
-                        </span>
-                      )}
-                      <span className="flex items-center gap-1 font-mono-data font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                        <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                        {(
-                          (promo.targetType === 'BUSINESS' && promo.targetId
-                            ? targetBusinessInfo.get(promo.targetId)?.trustScore
-                            : undefined) ??
-                          promo.owner.trustScore ??
-                          0
-                        ).toFixed(1)}
-                      </span>
-                    </div>
-                    {isVideoMedia && (
-                      <a
-                        href={promo.mediaKey}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803d] hover:underline"
-                      >
-                        <Video className="w-3.5 h-3.5" />
-                        Open video
-                      </a>
-                    )}
-                  </div>
-                </div>
-              );
-
-              return isVideoMedia ? (
-                <div key={promo.id}>{card}</div>
-              ) : (
+              return (
                 <Link
                   key={promo.id}
-                  href={promo.mediaKey || '/promotions'}
-                  target={promo.mediaKey ? '_blank' : undefined}
-                  rel={promo.mediaKey ? 'noopener noreferrer' : undefined}
-                  className="block"
+                  href={`/promotions/${promo.id}`}
+                  className="group block h-full"
                 >
-                  {card}
+                  <div className="h-full flex flex-col rounded-2xl bg-white border border-[#bbf7d0] overflow-hidden hover:shadow-lg hover:border-[#16a34a] transition-all">
+                    {/* Media */}
+                    <div className="relative aspect-video w-full overflow-hidden bg-gray-100 shrink-0">
+                      {promo.mediaKey &&
+                        (isVideoMedia ? (
+                          <video
+                            src={promo.mediaKey}
+                            className="w-full h-full object-cover pointer-events-none"
+                            muted
+                            playsInline
+                            preload="metadata"
+                          />
+                        ) : (
+                          <img
+                            src={promo.mediaKey}
+                            alt={promo.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ))}
+                      {!promo.mediaKey && (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Icon className="w-12 h-12 text-[#bbf7d0]" />
+                        </div>
+                      )}
+                      {isVideoMedia && (
+                        <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <span className="w-11 h-11 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center shadow-lg">
+                            <Play className="w-5 h-5 text-white fill-white ml-0.5" />
+                          </span>
+                        </span>
+                      )}
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-semibold text-[#15803d] shadow-sm flex items-center gap-1">
+                        <Icon className="w-3.5 h-3.5" />
+                        {config.label}
+                      </span>
+                      <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-[#052e16]/80 text-white font-mono-data text-[10px] font-semibold">
+                        {ended
+                          ? `Ended ${new Date(promo.endsAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`
+                          : `Until ${new Date(promo.endsAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}`}
+                      </span>
+                    </div>
+
+                    <div className="p-4 flex-1 flex flex-col gap-2">
+                      <h3 className="font-semibold text-sm text-[#0c1f13] line-clamp-1 group-hover:text-[#16a34a] transition-colors">
+                        {promo.title}
+                      </h3>
+                      {promo.description ? (
+                        <p className="text-xs text-[#4b7a5e] leading-relaxed line-clamp-3 whitespace-pre-line">
+                          {promo.description}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-[#7ba58c] italic">No description provided.</p>
+                      )}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#15803d] group-hover:underline">
+                        View full description &amp; details
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="mt-auto pt-2 border-t border-[#bbf7d0]/60 flex items-center gap-2 text-xs text-[#4b7a5e]">
+                        {promo.targetType === 'BUSINESS' &&
+                        promo.targetId &&
+                        targetBusinessInfo.get(promo.targetId) ? (
+                          <span className="flex items-center gap-1">
+                            <Building2 className="w-3.5 h-3.5" />
+                            {targetBusinessInfo.get(promo.targetId)!.name}
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <User className="w-3.5 h-3.5" />
+                            {promo.owner.fullName}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1 font-mono-data font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                          <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                          {(
+                            (promo.targetType === 'BUSINESS' && promo.targetId
+                              ? targetBusinessInfo.get(promo.targetId)?.trustScore
+                              : undefined) ??
+                            promo.owner.trustScore ??
+                            0
+                          ).toFixed(1)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </Link>
               );
             })}

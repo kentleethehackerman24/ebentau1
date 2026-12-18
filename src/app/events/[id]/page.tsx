@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { Calendar, MapPin, Clock, ShieldCheck, Star, Building2, ArrowLeft } from 'lucide-react';
 import EventLikeSection from '@/components/events/EventLikeSection';
+import EventDeleteButton from '@/components/admin/EventDeleteButton';
 
 const EVENT_TYPES = {
   PRODUCT_LAUNCH: { label: 'Product Launch', icon: '🚀', color: 'bg-emerald-100 text-emerald-700' },
@@ -101,14 +102,20 @@ export default async function EventDetailPage({
               <div className="flex-1">
                 <h1 className="font-display text-3xl font-black text-[#0c1f13]">{event.title}</h1>
               </div>
-              {isOrganizer && (
-                <div className="flex items-center gap-2">
+              {isAdmin && (
+                <div className="flex flex-wrap items-center gap-2">
                   <Link
                     href={`/events/${event.id}/edit`}
                     className="px-4 py-2 rounded-xl bg-[#16a34a] text-white text-sm font-semibold hover:bg-[#15803d] transition-colors"
                   >
                     Edit Event
                   </Link>
+                  <EventDeleteButton
+                    eventId={event.id}
+                    eventTitle={event.title}
+                    label="Delete Event"
+                    redirectTo="/events"
+                  />
                 </div>
               )}
             </div>
