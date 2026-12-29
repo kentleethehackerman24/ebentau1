@@ -45,6 +45,15 @@ describe('assistant scope guardrails', () => {
     expect(classifyAssistantRequest('how do I report a scam?').allowed).toBe(true);
   });
 
+  it('allows marketplace product queries without leaking general-knowledge ones', () => {
+    expect(classifyAssistantRequest('what are the products today?').allowed).toBe(true);
+    expect(classifyAssistantRequest('what products are available?').allowed).toBe(true);
+    expect(classifyAssistantRequest('show me products').allowed).toBe(true);
+    expect(classifyAssistantRequest('what are the products of photosynthesis?').category).toBe(
+      'general-knowledge'
+    );
+  });
+
   it('allows finding a tutor, including for a subject exam', () => {
     expect(classifyAssistantRequest('find me a python tutor').allowed).toBe(true);
     expect(classifyAssistantRequest('find a tutor for my math exam').allowed).toBe(true);

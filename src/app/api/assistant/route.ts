@@ -329,8 +329,29 @@ function humanizeStatus(value: string): string {
     .join(' ');
 }
 
+const GENERIC_LISTING_QUERY_WORDS = new Set([
+  'a', 'all', 'an', 'any', 'are', 'available', 'browse', 'do', 'e-bentau', 'ebentau',
+  'for', 'have', 'in', 'is', 'item', 'items', 'latest', 'list', 'listings', 'market',
+  'marketplace', 'new', 'now', 'on', 'product', 'products', 'sale', 'sell', 'show',
+  'stock', 'the', 'today', 'you',
+]);
+
+function normalizeListingQuery(query?: string): string | undefined {
+  const sanitized = sanitizeSearchQuery(query || '').trim();
+  if (!sanitized) return undefined;
+  const words = sanitized
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length || words.every((word) => GENERIC_LISTING_QUERY_WORDS.has(word))) {
+    return undefined;
+  }
+  return sanitized;
+}
+
 async function searchListings(query?: string, category?: string, type?: ListingType) {
-  const safeQuery = sanitizeSearchQuery(query || '') || undefined;
+  const safeQuery = normalizeListingQuery(query);
   const where: any = { status: 'ACTIVE' };
   if (safeQuery) {
     where.OR = [
@@ -524,7 +545,7 @@ async function executeTool(name: string, rawInput: unknown, userId: string): Pro
 
   switch (name) {
     case 'search_listings': {
-      const query = sanitizeSearchQuery(readString(input.query) || '');
+      const query = normalizeListingQuery(readString(input.query) || '');
       const category = readString(input.category, 60);
       const rawType = readString(input.type, 20)?.toUpperCase();
       const type = VALID_LISTING_TYPES.includes(rawType as ListingType)
