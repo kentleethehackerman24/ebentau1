@@ -69,6 +69,26 @@ const QUICK_ACTIONS = [
   { label: 'Report Issues', icon: ShieldCheck, prompt: 'How do I report a scam or policy violation?' },
 ];
 
+function safeInternalHref(raw: string, fallback = '/'): string {
+  const value = (raw || '').trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      return `${url.pathname}${url.search}${url.hash}` || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  if (/^\/(?!\/|\\)/.test(value)) return value;
+  return fallback;
+}
+
+function safeImageSrc(raw?: string | null): string | null {
+  const value = (raw || '').trim();
+  if (/^https:\/\//i.test(value) || /^\/(?!\/|\\)/.test(value)) return value;
+  return null;
+}
+
 function renderInline(text: string): React.ReactNode {
   const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g);
   return parts.map((part, index) => {
@@ -80,15 +100,11 @@ function renderInline(text: string): React.ReactNode {
     }
     const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (linkMatch) {
-      let href = linkMatch[2];
-      if (/^https?:\/\//i.test(href)) {
-        try {
-          const url = new URL(href);
-          href = `${url.pathname}${url.search}${url.hash}` || '/';
-        } catch {
-          href = '#';
-        }
-      }
+      const rawHref = linkMatch[2].trim();
+      const href =
+        /^https?:\/\//i.test(rawHref) || /^\/(?!\/|\\)/.test(rawHref)
+          ? safeInternalHref(rawHref, '#')
+          : '#';
       return (
         <a
           key={index}
@@ -211,19 +227,19 @@ export default function AssistantPage() {
     previousMessageCountRef.current = messages.length;
   }, [messages]);
 
-  const handleSend = async (e?: React.FormEvent) => {
+  const handleSend = async (e?: React.FormEvent, overrideInput?: string) => {
     e?.preventDefault();
-    if (!input.trim() || loading) return;
+    const currentInput = (overrideInput ?? input).trim();
+    if (!currentInput || loading) return;
 
     const userMessage: Message = {
       id: makeId(),
       role: 'user',
-      content: maskProfanity(input),
+      content: maskProfanity(currentInput),
       timestamp: new Date(),
     };
 
     setMessages(prev => [...prev, userMessage]);
-    const currentInput = input;
     setInput('');
     setShowSuggestions(false);
     setShowQuickActions(false);
@@ -239,7 +255,16 @@ export default function AssistantPage() {
         }),
       });
 
-      if (!res.ok) throw new Error('Failed to get response');
+      if (!res.ok) {
+        let serverMessage = '';
+        try {
+          const errorData = await res.json();
+          if (typeof errorData?.error === 'string') serverMessage = errorData.error;
+        } catch {
+          // Ignore malformed error bodies.
+        }
+        throw new Error(serverMessage || 'Failed to get response');
+      }
 
       const data = await res.json();
 
@@ -256,10 +281,15 @@ export default function AssistantPage() {
       setMessages(prev => [...prev, assistantMessage]);
     } catch (error) {
       console.error('Assistant error:', error);
+      const detail = error instanceof Error ? error.message : '';
+      const friendlyDetail =
+        detail && /(?:too many|too long|Must be verified)/i.test(detail) ? detail : '';
       const errorMessage: Message = {
         id: makeId(),
         role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again or rephrase your question.',
+        content:
+          friendlyDetail ||
+          'Sorry, I encountered an error. Please try again or rephrase your question.',
         timestamp: new Date(),
       };
       setMessages(prev => [...prev, errorMessage]);
@@ -269,8 +299,9 @@ export default function AssistantPage() {
   };
 
   const handleQuickAction = (prompt: string) => {
-    setInput(prompt);
-    handleSend();
+    if (loading) return;
+    setInput('');
+    void handleSend(undefined, prompt);
   };
 
   const handleFeedback = (messageId: string, type: 'up' | 'down') => {
@@ -388,7 +419,7 @@ export default function AssistantPage() {
                   {SUGGESTED_PROMPTS.slice(0, 4).map((prompt) => (
                     <button
                       key={prompt}
-                      onClick={() => { setInput(prompt); handleSend(); }}
+                      onClick={() => handleQuickAction(prompt)}
                       className="w-full rounded-lg border border-[#bbf7d0] px-3 py-2 text-left text-xs text-[#4b7a5e] transition hover:border-[#16a34a] hover:bg-[#f0fdf4] dark:border-[#26432f] dark:text-[#9dbfae] dark:hover:bg-[#1b3023]"
                     >
                       {prompt}
@@ -417,35 +448,39 @@ export default function AssistantPage() {
                   </div>
                   {message.role === 'assistant' && message.listings && message.listings.length > 0 && (
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      {message.listings.map((listing, index) => (
-                        <a
-                          key={`${listing.url}-${index}`}
-                          href={listing.url}
-                          className="flex gap-3 rounded-2xl border border-[#bbf7d0] dark:border-[#26432f] bg-white dark:bg-[#122018] p-3 shadow-sm transition hover:border-[#16a34a] hover:shadow-md"
-                        >
-                          {listing.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={listing.imageUrl}
-                              alt={listing.title}
-                              className="h-20 w-20 flex-shrink-0 rounded-xl object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-xl bg-[#f0fdf4] text-2xl text-gray-300 dark:bg-[#1b3023]">
-                              📦
-                            </div>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-[#0c1f13] dark:text-[#e8f3ec]">{listing.title}</p>
-                            <p className="mt-1 text-sm font-bold text-[#16a34a] dark:text-[#4ade80]">{listing.price}</p>
-                            <p className="mt-1 text-xs text-[#4b7a5e] dark:text-[#9dbfae]">{listing.category} · {listing.seller}</p>
-                            {listing.trustScore !== undefined && (
-                              <p className="mt-1 text-xs text-[#4b7a5e] dark:text-[#9dbfae]">Trust: {Number(listing.trustScore).toFixed(1)}/5.0</p>
+                      {message.listings.map((listing, index) => {
+                        const listingHref = safeInternalHref(listing.url, '/marketplace');
+                        const imageSrc = safeImageSrc(listing.imageUrl);
+                        return (
+                          <a
+                            key={`${listing.url}-${index}`}
+                            href={listingHref}
+                            className="flex gap-3 rounded-2xl border border-[#bbf7d0] dark:border-[#26432f] bg-white dark:bg-[#122018] p-3 shadow-sm transition hover:border-[#16a34a] hover:shadow-md"
+                          >
+                            {imageSrc ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={imageSrc}
+                                alt={listing.title}
+                                className="h-20 w-20 flex-shrink-0 rounded-xl object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-xl bg-[#f0fdf4] text-2xl text-gray-300 dark:bg-[#1b3023]">
+                                📦
+                              </div>
                             )}
-                          </div>
-                        </a>
-                      ))}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-[#0c1f13] dark:text-[#e8f3ec]">{listing.title}</p>
+                              <p className="mt-1 text-sm font-bold text-[#16a34a] dark:text-[#4ade80]">{listing.price}</p>
+                              <p className="mt-1 text-xs text-[#4b7a5e] dark:text-[#9dbfae]">{listing.category} · {listing.seller}</p>
+                              {listing.trustScore !== undefined && (
+                                <p className="mt-1 text-xs text-[#4b7a5e] dark:text-[#9dbfae]">Trust: {Number(listing.trustScore).toFixed(1)}/5.0</p>
+                              )}
+                            </div>
+                          </a>
+                        );
+                      })}
                     </div>
                   )}
                   <div className="flex items-center gap-2 mt-1">
@@ -488,23 +523,18 @@ export default function AssistantPage() {
                   {showSources[message.id] && message.sources && (
                     <div className={`mt-2 ml-10 ${message.role === 'user' ? 'mr-10' : ''} p-3 rounded-xl bg-[#f5faf6] dark:bg-[#16271d] border border-[#bbf7d0] dark:border-[#26432f] text-xs text-[#4b7a5e] dark:text-[#9dbfae] space-y-1`}>
                       <p className="font-semibold text-[#0c1f13] dark:text-[#e8f3ec]">Sources:</p>
-                      {message.sources.map((source, i) => {
-                        let href = source.url;
-                        if (/^https?:\/\//i.test(href)) {
-                          try {
-                            const url = new URL(href);
-                            href = `${url.pathname}${url.search}${url.hash}` || '/';
-                          } catch {
-                            href = '#';
-                          }
-                        }
-                        return (
-                          <a key={i} href={href} target="_blank" rel="noopener noreferrer" className="text-[#16a34a] dark:text-[#4ade80] hover:underline flex items-center gap-1">
-                            <BookOpen className="w-3 h-3" />
-                            {source.title}
-                          </a>
-                        );
-                      })}
+                      {message.sources.map((source, i) => (
+                        <a
+                          key={i}
+                          href={safeInternalHref(source.url, '/')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#16a34a] dark:text-[#4ade80] hover:underline flex items-center gap-1"
+                        >
+                          <BookOpen className="w-3 h-3" />
+                          {source.title}
+                        </a>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -536,6 +566,7 @@ export default function AssistantPage() {
                 }}
                 placeholder="Ask about e-benTAU features, orders, or policies..."
                 rows={1}
+                maxLength={2000}
                 className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 rounded-xl border border-[#bbf7d0] dark:border-[#26432f] bg-white dark:bg-[#1b3023] text-base sm:text-sm text-[#0c1f13] dark:text-[#e8f3ec] placeholder:text-[#7ba58c] dark:placeholder:text-[#7aa98d] resize-none focus:outline-none focus:ring-2 focus:ring-[#16a34a]/30 focus:border-[#16a34a] max-h-24"
                 disabled={loading}
               />

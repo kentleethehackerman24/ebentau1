@@ -1,21 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { maskProfanity } from '@/lib/profanity';
 import {
   classifyAssistantRequest,
   containsCodeAnswer,
+  redactSensitiveText,
 } from '@/lib/assistant-guardrails';
 
 export const dynamic = 'force-dynamic';
 
-async function getUserId() {
+async function getVerifiedUserId() {
   const session = await auth();
   const id = (session?.user as any)?.id;
-  return typeof id === 'string' ? id : null;
+  if (typeof id !== 'string' || !id) return null;
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { status: true },
+  });
+  return user?.status === 'VERIFIED' ? id : null;
 }
 
 export async function GET() {
-  const userId = await getUserId();
+  const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ messages: [] }, { status: 401 });
 
   const chats = await prisma.assistantChat.findMany({
@@ -48,7 +55,8 @@ export async function GET() {
       const isHardBlocked =
         guardrail.category === 'coding' ||
         guardrail.category === 'academic' ||
-        guardrail.category === 'general-knowledge';
+        guardrail.category === 'general-knowledge' ||
+        guardrail.category === 'security';
       if (
         isHardBlocked ||
         (assistantTurn && containsCodeAnswer(assistantTurn.content))
@@ -60,10 +68,15 @@ export async function GET() {
     raw.forEach((item: any, index: number) => {
       if (!item || (item.role !== 'user' && item.role !== 'assistant')) return;
       if (typeof item.content !== 'string') return;
+      // Redact on read too, so old saved turns cannot expose credentials,
+      // emails, or phone numbers after the fact.
+      const content = maskProfanity(redactSensitiveText(item.content)).slice(0, 8000);
+      if (!content.trim()) return;
+      if (item.role === 'assistant' && containsCodeAnswer(content)) return;
       messages.push({
         id: `${chat.id}-${index}`,
         role: item.role,
-        content: item.content,
+        content,
         createdAt: (chat.createdAt instanceof Date ? chat.createdAt : new Date(chat.createdAt)).toISOString(),
       });
     });
@@ -73,7 +86,7 @@ export async function GET() {
 }
 
 export async function DELETE(_request: NextRequest) {
-  const userId = await getUserId();
+  const userId = await getVerifiedUserId();
   if (!userId) return NextResponse.json({ ok: false }, { status: 401 });
 
   await prisma.assistantChat.deleteMany({ where: { userId } });
