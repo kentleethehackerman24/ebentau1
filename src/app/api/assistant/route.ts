@@ -330,24 +330,27 @@ function humanizeStatus(value: string): string {
 }
 
 const GENERIC_LISTING_QUERY_WORDS = new Set([
-  'a', 'all', 'an', 'any', 'are', 'available', 'browse', 'do', 'e-bentau', 'ebentau',
-  'for', 'have', 'in', 'is', 'item', 'items', 'latest', 'list', 'listings', 'market',
-  'marketplace', 'new', 'now', 'on', 'product', 'products', 'sale', 'sell', 'show',
-  'stock', 'the', 'today', 'you',
+  'a', 'active', 'added', 'all', 'an', 'any', 'are', 'available', 'browse', 'can', 'could',
+  'currently', 'did', 'display', 'do', 'does', 'e-bentau', 'ebentau', 'find', 'for', 'get',
+  'have', 'i', 'in', 'is', 'it', 'item', 'items', 'just', 'kind', 'kinds', 'latest', 'list',
+  'listed', 'listings', 'looking', 'market', 'marketplace', 'me', 'more', 'my', 'need', 'new',
+  'now', 'of', 'on', 'our', 'please', 'posted', 'product', 'products', 'recently', 'right',
+  's', 'sale', 'see', 'sell', 'show', 'some', 'stock', 'the', 'there', 'these', 'this',
+  'those', 'to', 'today', "today's", 'type', 'types', 'want', 'we', 'what', 'which', 'would',
+  'you', 'your',
 ]);
 
 function normalizeListingQuery(query?: string): string | undefined {
   const sanitized = sanitizeSearchQuery(query || '').trim();
   if (!sanitized) return undefined;
-  const words = sanitized
+  const meaningfulWords = sanitized
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, ' ')
     .split(/\s+/)
-    .filter(Boolean);
-  if (!words.length || words.every((word) => GENERIC_LISTING_QUERY_WORDS.has(word))) {
-    return undefined;
-  }
-  return sanitized;
+    .filter(Boolean)
+    .filter((word) => !GENERIC_LISTING_QUERY_WORDS.has(word));
+  if (!meaningfulWords.length) return undefined;
+  return meaningfulWords.join(' ');
 }
 
 async function searchListings(query?: string, category?: string, type?: ListingType) {
