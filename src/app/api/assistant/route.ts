@@ -353,6 +353,17 @@ function normalizeListingQuery(query?: string): string | undefined {
   return meaningfulWords.join(' ');
 }
 
+function isMarketplaceBrowseRequest(message: string): boolean {
+  return (
+    /\b(?:what|which|show|list|browse|find|see|display|any|available|featured|trending|latest|new)\b.{0,40}\b(?:products?|items?|listings?)\b/i.test(
+      message
+    ) ||
+    /\b(?:products?|items?|listings?)\b.{0,30}\b(?:today|now|available|for sale|listed|in stock)\b/i.test(
+      message
+    )
+  );
+}
+
 async function searchListings(query?: string, category?: string, type?: ListingType) {
   const safeQuery = normalizeListingQuery(query);
   const where: any = { status: 'ACTIVE' };
@@ -1371,6 +1382,23 @@ export async function POST(request: NextRequest) {
         responseText = result.responseText;
         sources = result.sources;
         listings = result.listings || [];
+
+        // Some providers skip the search_listings tool for broad browse
+        // questions such as "what are the products today?". Ground those
+        // answers in live listings so the assistant never replies with a
+        // hallucinated "no listings" message when the marketplace has items.
+        if (!listings.length && isMarketplaceBrowseRequest(cleanMessage)) {
+          const prefetched = await executeTool(
+            'search_listings',
+            { query: cleanMessage },
+            userId
+          ).catch(() => null);
+          if (prefetched?.listings?.length) {
+            responseText = buildLocalAnswer(prefetched.context);
+            sources = prefetched.sources;
+            listings = prefetched.listings;
+          }
+        }
 
         // If the AI failed before any tool result, use the keyword path so the
         // answer is still grounded in real platform data.
