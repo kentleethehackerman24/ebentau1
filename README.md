@@ -19,7 +19,7 @@ and an AI campus assistant.
 | Auth | Auth.js / NextAuth v5 (Credentials provider, JWT sessions, Prisma adapter) |
 | Validation | Zod |
 | Payments | PayMongo checkout sessions + signed webhooks (escrow flow) |
-| AI | Anthropic Claude API (server-side only) |
+| AI | Gemini, Anthropic Claude, or Groq API (server-side only, with local fallback) |
 | Images | sharp (resize/compress), local disk or S3-compatible storage |
 | Testing | Vitest 1.6 |
 | Deploy | Vercel or any Node host + managed Postgres |
@@ -30,7 +30,7 @@ and an AI campus assistant.
 
 - **Node.js 20 LTS** (works on newer, but 20 is the tested target)
 - **PostgreSQL 16** running locally, or Docker
-- Optional for full functionality: PayMongo test keys, an Anthropic API key
+- Optional for full functionality: PayMongo test keys, and one AI provider key (Gemini, Anthropic, or Groq)
 
 ---
 
@@ -139,7 +139,7 @@ the integrations listed as optional.
 | `STORAGE_DRIVER` | Yes | `local` (dev) or `s3` |
 | `S3_*` | If `s3` | Endpoint, bucket, access key, secret |
 | `EMAIL_FROM`, `RESEND_API_KEY` | No | No email provider is wired yet; verification tokens are logged to the server console in development |
-| `ANTHROPIC_API_KEY` | No | Required for the AI assistant |
+| `AI_PROVIDER`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY` | No | AI assistant provider and keys; without a key the assistant uses local fallback answers |
 | `PAYMONGO_*` | No | Placeholder keys let the app boot; checkout needs real test keys |
 | `PLATFORM_FEE_BPS`, `ORDER_EXPIRY_MINUTES`, `AUTO_RELEASE_HOURS`, `DISPUTE_WINDOW_HOURS` | Yes | Platform rules (seeded defaults live in `Setting`) |
 | `ENCRYPTION_KEY` | Yes | 32 chars, used to encrypt payout account details |
@@ -193,7 +193,7 @@ public/uploads/          # Public listing media
 | `P1001: Can't reach database server` | Start PostgreSQL; check `DATABASE_URL` port |
 | Login works in dev but 500s in production | Ensure `AUTH_SECRET` is set; the app sets `trustHost: true` for self-hosting |
 | Checkout fails immediately | `PAYMONGO_SECRET_KEY` is still a placeholder |
-| AI assistant errors | `ANTHROPIC_API_KEY` is empty |
+| AI assistant gives canned local answers | Check `AI_PROVIDER` and that the matching provider key (for example `GROQ_API_KEY`) is set |
 | Tables empty in pgAdmin | Only some tables are seeded; `User`, `Listing`, `Category` have data |
 
 ---

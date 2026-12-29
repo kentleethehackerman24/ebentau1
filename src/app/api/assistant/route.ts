@@ -33,10 +33,19 @@ function getAnthropicClient(): Anthropic {
 function getGroqConfig() {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) throw new Error('GROQ_API_KEY is not configured');
+  const rawReasoningEffort = process.env.GROQ_REASONING_EFFORT?.trim().toLowerCase();
+  const reasoningEffort = ['low', 'medium', 'high'].includes(rawReasoningEffort || '')
+    ? rawReasoningEffort
+    : 'low';
+  const rawMaxTokens = Number(process.env.GROQ_MAX_COMPLETION_TOKENS);
+  const maxCompletionTokens =
+    Number.isFinite(rawMaxTokens) && rawMaxTokens >= 256 ? Math.floor(rawMaxTokens) : 4096;
   return {
     apiKey,
     baseUrl: (process.env.GROQ_BASE_URL?.trim() || 'https://api.groq.com/openai/v1').replace(/\/$/, ''),
     model: process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-20b',
+    reasoningEffort,
+    maxCompletionTokens,
   };
 }
 
@@ -1120,7 +1129,12 @@ async function runAssistantWithGroq(
         tools: GROQ_TOOLS,
         tool_choice: 'auto',
         temperature: 0.3,
-        max_tokens: 2000,
+        // Groq's gpt-oss models spend completion tokens on reasoning first.
+        // max_tokens is deprecated for them and a small limit can leave the
+        // visible answer empty, which used to silently fall back to the local
+        // canned response even though the Groq API was working.
+        reasoning_effort: config.reasoningEffort,
+        max_completion_tokens: config.maxCompletionTokens,
       }),
     });
 
@@ -1149,7 +1163,7 @@ async function runAssistantWithGroq(
 
     const toolCalls = Array.isArray(assistantMessage?.tool_calls) ? assistantMessage.tool_calls : [];
     if (!toolCalls.length) {
-      const toolContext = toolContextParts.join('\\n\\n');
+      const toolContext = toolContextParts.join('\n\n');
       return {
         responseText: lastText || buildLocalAnswer(toolContext),
         sources,
@@ -1196,7 +1210,7 @@ async function runAssistantWithGroq(
     }
   }
 
-  const toolContext = toolContextParts.join('\\n\\n');
+  const toolContext = toolContextParts.join('\n\n');
   try {
     const finalResponse = await fetch(`${config.baseUrl}/chat/completions`, {
       method: 'POST',
@@ -1214,8 +1228,9 @@ async function runAssistantWithGroq(
               'The tool budget is exhausted. Answer now using only the tool results already provided. Do not call more tools.',
           },
         ],
+        reasoning_effort: config.reasoningEffort,
         temperature: 0.3,
-        max_tokens: 2000,
+        max_completion_tokens: config.maxCompletionTokens,
       }),
     });
 
