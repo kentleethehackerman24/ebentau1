@@ -1,16 +1,11 @@
-import prisma from '@/lib/prisma';
+import { getCachedBusinesses } from '@/lib/cached-queries';
 import Link from 'next/link';
 import { Store, Search, Users, Star, ArrowRight } from 'lucide-react';
 
+export const revalidate = 30;
+
 export default async function BusinessesPage() {
-  const businesses = await prisma.business.findMany({
-    include: {
-      owner: { select: { id: true, fullName: true, courseOrDept: true, trustScore: true } },
-      _count: { select: { listings: true, supporters: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 20,
-  });
+  const businesses = await getCachedBusinesses();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 // Depends on the session/request, so never let Next evaluate this route at
@@ -93,6 +94,7 @@ export async function POST(request: NextRequest) {
     const category = await prisma.category.create({
       data: { name, slug, type: parsed.data.type },
     });
+    revalidatePlatform('categories');
 
     await prisma.auditLog.create({
       data: {

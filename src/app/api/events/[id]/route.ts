@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { deleteStoredFile } from '@/lib/storage';
 import { z } from 'zod';
 
@@ -68,6 +69,7 @@ export async function PATCH(
         spotId: spotId ?? null,
       },
     });
+    revalidatePlatform('events');
 
     await prisma.auditLog.create({
       data: {
@@ -139,6 +141,7 @@ export async function DELETE(
     // EventRsvp rows cascade with the event. Remove any uploaded banner too,
     // but never touch bundled static images such as /images/events/*.
     await prisma.event.delete({ where: { id: event.id } });
+    revalidatePlatform('events');
     if (
       event.bannerUrl &&
       (event.bannerUrl.startsWith('/uploads/') || /^https?:\/\//i.test(event.bannerUrl))

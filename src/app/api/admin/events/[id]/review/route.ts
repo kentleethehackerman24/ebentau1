@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -61,6 +62,7 @@ export async function POST(
       data,
       select: { id: true, status: true, startsAt: true, endsAt: true },
     });
+    revalidatePlatform('events');
 
     // Notify the organizer (or the business owner) so they know it went live.
     const recipientIds = Array.from(

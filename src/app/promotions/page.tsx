@@ -1,4 +1,4 @@
-import prisma from '@/lib/prisma';
+import { getCachedPromotionsPage } from '@/lib/cached-queries';
 import Link from 'next/link';
 import { Star, Sparkles, Image as ImageIcon, Video, FileText, ChevronLeft, ChevronRight, Play, User, Building2, ArrowLeft } from 'lucide-react';
 
@@ -21,43 +21,14 @@ export default async function PromotionsPage({
 
   // Approved promotions stay visible on this page even after their event
   // window ends (they are shown with an "Ended" badge), so admin-approved
-  // content never disappears from the gallery.
-  const where: any = {
-    status: 'ACTIVE',
-  };
-
-  if (activeType !== 'All') {
-    where.type = activeType;
-  }
-
+  // content never disappears from the gallery. The query is cached and
+  // invalidated on promotion create/edit/review.
+  const { promotions, total, targetBusinesses } = await getCachedPromotionsPage({
+    type: activeType,
+    page,
+    limit,
+  });
   const now = new Date();
-
-  const [promotions, total] = await Promise.all([
-    prisma.promotion.findMany({
-      where,
-      include: {
-        owner: { select: { fullName: true, courseOrDept: true, trustScore: true, avatarUrl: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.promotion.count({ where }),
-  ]);
-
-  const targetBusinessIds = Array.from(
-    new Set(
-      promotions
-        .filter((promo) => promo.targetType === 'BUSINESS' && promo.targetId)
-        .map((promo) => promo.targetId as string)
-    )
-  );
-  const targetBusinesses = targetBusinessIds.length
-    ? await prisma.business.findMany({
-        where: { id: { in: targetBusinessIds } },
-        select: { id: true, name: true, trustScore: true },
-      })
-    : [];
   const targetBusinessInfo = new Map(
     targetBusinesses.map((business) => [business.id, business])
   );

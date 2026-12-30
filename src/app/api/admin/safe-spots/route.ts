@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { SAFE_SPOT_HOURS } from '@/lib/safe-spots';
 import { z } from 'zod';
 
@@ -63,6 +64,7 @@ export async function POST(request: NextRequest) {
         active: true,
       },
     });
+    revalidatePlatform('safe-spots');
 
     await prisma.auditLog.create({
       data: {

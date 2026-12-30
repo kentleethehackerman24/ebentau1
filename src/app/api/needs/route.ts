@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 import { sanitizeSearchQuery } from '@/lib/profanity';
 
@@ -139,6 +140,7 @@ export async function POST(request: NextRequest) {
         media: { orderBy: { order: 'asc' } },
       },
     });
+    revalidatePlatform('needs');
 
     // Create notification for tutors in relevant subjects (optional)
     // For now, just audit log

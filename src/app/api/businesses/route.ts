@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 import crypto from 'crypto';
 import sharp from 'sharp';
@@ -183,6 +184,7 @@ export async function POST(request: NextRequest) {
         _count: { select: { listings: true, supporters: true, events: true } },
       },
     });
+    revalidatePlatform('businesses');
 
     // Audit log
     await prisma.auditLog.create({

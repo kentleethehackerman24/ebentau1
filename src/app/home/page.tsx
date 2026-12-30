@@ -7,6 +7,12 @@ import { formatPHP } from '@/lib/utils';
 import { ListingThumbnail } from '@/components/marketplace/ListingThumbnail';
 import EventSlideshow from '@/components/home/EventSlideshow';
 import { getPublishedEvents, toHomeEvents } from '@/lib/events';
+import {
+  getCachedApprovedTutors,
+  getCachedHomeListings,
+  getCachedHomeNeeds,
+  getCachedHomePromotions,
+} from '@/lib/cached-queries';
 
 async function getUserData() {
   const session = await auth();
@@ -31,59 +37,6 @@ async function getUserData() {
   return { session, user };
 }
 
-async function getFeaturedListings() {
-  return prisma.listing.findMany({
-    where: { status: 'ACTIVE', type: 'PRODUCT' },
-    include: {
-      seller: { select: { fullName: true, courseOrDept: true, trustScore: true } },
-      category: { select: { name: true } },
-      media: { select: { url: true }, orderBy: { order: 'asc' }, take: 1 },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 8,
-  });
-}
-
-async function getActiveNeeds() {
-  return prisma.needThread.findMany({
-    where: { status: 'OPEN' },
-    include: {
-      author: { select: { fullName: true, courseOrDept: true, trustScore: true } },
-      category: { select: { name: true } },
-      comments: { select: { id: true } },
-      media: { select: { url: true }, take: 1 },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 4,
-  });
-}
-
-async function getApprovedTutors() {
-  return prisma.tutorProfile.findMany({
-    where: { status: 'APPROVED' },
-    include: {
-      user: { select: { fullName: true, courseOrDept: true, trustScore: true, avatarUrl: true } },
-      availability: true,
-    },
-    take: 4,
-  });
-}
-
-async function getPromotions() {
-  return prisma.promotion.findMany({
-    where: {
-      status: 'ACTIVE',
-      startsAt: { lte: new Date() },
-      endsAt: { gte: new Date() },
-    },
-    include: {
-      owner: { select: { fullName: true, trustScore: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 3,
-  });
-}
-
 const CATEGORIES = [
   { name: 'Books & Notes', slug: 'books', icon: '📚' },
   { name: 'Electronics', slug: 'electronics', icon: '💻' },
@@ -97,7 +50,17 @@ const CATEGORIES = [
 ];
 
 export default async function HomePage() {
-  const { session, user } = await getUserData();
+  // Start the shared (cached) content reads alongside the per-user lookup so
+  // the auth/DB round-trips overlap instead of running one after another.
+  const [{ session, user }, featuredListings, upcomingEvents, activeNeeds, approvedTutors, promotions] =
+    await Promise.all([
+      getUserData(),
+      getCachedHomeListings(),
+      getPublishedEvents(),
+      getCachedHomeNeeds(),
+      getCachedApprovedTutors(4),
+      getCachedHomePromotions(),
+    ]);
 
   if (user?.status === 'SUSPENDED' || user?.status === 'BANNED') {
     redirect('/suspended');
@@ -105,14 +68,6 @@ export default async function HomePage() {
   if (!user || user.status !== 'VERIFIED') {
     redirect('/pending-approval');
   }
-
-  const [featuredListings, upcomingEvents, activeNeeds, approvedTutors, promotions] = await Promise.all([
-    getFeaturedListings(),
-    getPublishedEvents(),
-    getActiveNeeds(),
-    getApprovedTutors(),
-    getPromotions(),
-  ]);
 
   const firstName = user.fullName.split(' ')[0];
 
@@ -194,6 +149,8 @@ export default async function HomePage() {
                       <img
                         src={promo.mediaKey}
                         alt={promo.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[11px] font-semibold text-[#15803d] shadow-sm">
@@ -430,7 +387,7 @@ export default async function HomePage() {
                   </div>
                   {thread.media.length > 0 && (
                     <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 shrink-0">
-                      <img src={thread.media[0].url} alt="" className="w-full h-full object-cover" />
+                      <img src={thread.media[0].url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     </div>
                   )}
                 </div>

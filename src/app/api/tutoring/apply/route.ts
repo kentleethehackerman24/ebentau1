@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 const applySchema = z.object({
@@ -56,6 +57,7 @@ export async function POST(request: NextRequest) {
         } : undefined,
       },
     });
+    revalidatePlatform('tutors');
 
     // Audit log
     await prisma.auditLog.create({

@@ -40,6 +40,9 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: '2mb',
     },
+    // Trim unused icon exports from the barrel package so navbar/icon-heavy
+    // pages ship less client JavaScript.
+    optimizePackageImports: ['lucide-react'],
   },
   webpack: (config, { isServer }) => {
     // Handle sharp for image processing

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 const reviewSchema = z.object({
@@ -58,6 +59,7 @@ export async function POST(
       },
       select: { id: true, title: true, status: true, sellerId: true },
     });
+    revalidatePlatform('listings');
 
     await prisma.notification.create({
       data: {

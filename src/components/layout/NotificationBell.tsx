@@ -439,7 +439,7 @@ export default function NotificationBell({ unread, isAdmin = false }: { unread: 
       }
     };
     load();
-    const timer = REALTIME_MODE === 'poll' ? setInterval(load, 15_000) : undefined;
+    const timer = REALTIME_MODE === 'poll' ? setInterval(load, 30_000) : undefined;
     return () => {
       cancelled = true;
       if (timer) clearInterval(timer);

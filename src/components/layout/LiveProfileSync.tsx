@@ -72,7 +72,7 @@ export default function LiveProfileSync() {
           /* retry on next tick */
         }
       };
-      timer = setInterval(poll, 10_000);
+      timer = setInterval(poll, 30_000);
     }
 
     return () => {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 interface NeedMediaInput {
@@ -148,6 +149,7 @@ export async function PUT(
         media: { orderBy: { order: 'asc' } },
       },
     });
+    revalidatePlatform('needs');
 
     await prisma.auditLog.create({
       data: {
@@ -189,6 +191,7 @@ export async function DELETE(
     }
 
     await prisma.needThread.delete({ where: { id } });
+    revalidatePlatform('needs');
 
     await prisma.auditLog.create({
       data: {

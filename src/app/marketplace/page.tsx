@@ -1,4 +1,4 @@
-import prisma from '@/lib/prisma';
+import { getCachedCategories, getMarketplaceData } from '@/lib/cached-queries';
 import { formatPHP } from '@/lib/utils';
 import { sanitizeSearchQuery } from '@/lib/profanity';
 import Link from 'next/link';
@@ -45,78 +45,27 @@ export default async function MarketplacePage({
   const activeCondition = params.condition || 'All';
   const minPrice = params.minPrice ? parseInt(params.minPrice) * 100 : null; // convert to centavos
   const maxPrice = params.maxPrice ? parseInt(params.maxPrice) * 100 : null;
-  const page = parseInt(params.page || '1');
+  const page = Math.max(parseInt(params.page || '1') || 1, 1);
   const limit = 20;
 
-  // Fetch categories from DB
-  const dbCategories = await prisma.category.findMany({
-    where: { type: 'MARKETPLACE' },
-    orderBy: { name: 'asc' },
-    select: { id: true, name: true, slug: true },
-  });
+  // Categories and listings are shared across all visitors, so both reads are
+  // cached (with tag invalidation on create/update/review) instead of hitting
+  // the database on every request.
+  const [dbCategories, { listings, total }] = await Promise.all([
+    getCachedCategories('MARKETPLACE'),
+    getMarketplaceData({
+      category: activeCategory,
+      q: searchQuery,
+      sort: activeSort,
+      condition: activeCondition,
+      minPrice,
+      maxPrice,
+      page,
+      limit,
+    }),
+  ]);
 
   const CATEGORIES = ['All', ...dbCategories.map(c => c.name)];
-
-  // Build where clause
-  const where: any = { status: 'ACTIVE', type: 'PRODUCT' };
-
-  if (activeCategory !== 'All') {
-    where.category = { name: activeCategory };
-  }
-
-  if (searchQuery) {
-    where.OR = [
-      { title: { contains: searchQuery, mode: 'insensitive' } },
-      { description: { contains: searchQuery, mode: 'insensitive' } },
-    ];
-  }
-
-  if (activeCondition !== 'All') {
-    where.condition = activeCondition;
-  }
-
-  if (minPrice !== null || maxPrice !== null) {
-    where.priceCentavos = {};
-    if (minPrice !== null) where.priceCentavos.gte = minPrice;
-    if (maxPrice !== null) where.priceCentavos.lte = maxPrice;
-  }
-
-  // Determine sort order
-  let orderBy: any = { createdAt: 'desc' };
-  switch (activeSort) {
-    case 'price_asc':
-      orderBy = { priceCentavos: 'asc' };
-      break;
-    case 'price_desc':
-      orderBy = { priceCentavos: 'desc' };
-      break;
-    case 'popular':
-      orderBy = { views: 'desc' };
-      break;
-    case 'ending_soon':
-      orderBy = { createdAt: 'asc' }; // Oldest first (ending soon)
-      break;
-    default:
-      orderBy = { createdAt: 'desc' };
-  }
-
-  // Fetch listings with pagination
-  const [listings, total] = await Promise.all([
-    prisma.listing.findMany({
-      where,
-      include: {
-        seller: { select: { id: true, fullName: true, courseOrDept: true, trustScore: true, avatarUrl: true } },
-        category: { select: { id: true, name: true, slug: true } },
-        business: { select: { id: true, name: true, slug: true } },
-        media: { select: { url: true, kind: true }, orderBy: { order: 'asc' }, take: 1 },
-        _count: { select: { favorites: true } },
-      },
-      orderBy,
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.listing.count({ where }),
-  ]);
 
   const totalPages = Math.ceil(total / limit);
   const hasNextPage = page < totalPages;

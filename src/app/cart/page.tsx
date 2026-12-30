@@ -76,6 +76,7 @@ export default function CartPage() {
         body: JSON.stringify({ listingId, qty: newQty }),
       });
       if (res.ok) {
+        window.dispatchEvent(new Event('cart:changed'));
         fetchCart();
       } else {
         const err = await res.json();
@@ -93,6 +94,7 @@ export default function CartPage() {
     try {
       const res = await fetch(`/api/cart?listingId=${listingId}`, { method: 'DELETE' });
       if (res.ok) {
+        window.dispatchEvent(new Event('cart:changed'));
         fetchCart();
       }
     } catch (e) {

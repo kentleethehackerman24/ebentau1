@@ -1,5 +1,5 @@
-import prisma from '@/lib/prisma';
 import { auth } from '@/auth';
+import { getCachedEventsPage } from '@/lib/cached-queries';
 import Link from 'next/link';
 import { Calendar, MapPin, Users, PlusCircle, ChevronLeft, ChevronRight, Building2, Clock, Megaphone, Heart } from 'lucide-react';
 import CreatePromotionButton from '@/components/promotions/CreatePromotionButton';
@@ -14,41 +14,19 @@ export default async function EventsPage({
 }: {
   searchParams: Promise<{ type?: string; page?: string }>;
 }) {
-  const session = await auth();
+  const [session, params] = await Promise.all([auth(), searchParams]);
   const isAdmin = (session?.user as any)?.role === 'ADMIN';
-
-  const params = await searchParams;
   const activeType = params.type || 'All';
-  const page = parseInt(params.page || '1');
+  const page = Math.max(parseInt(params.page || '1') || 1, 1);
   const limit = 12;
 
-  // Fetch approved events that have not ended. Events that already started
-  // stay published until their end time, so an approved event never disappears
-  // from the calendar right after its start time passes.
-  const where: any = {
-    status: 'APPROVED',
-    endsAt: { gte: new Date() },
-  };
-
-  if (activeType !== 'All') {
-    where.type = activeType;
-  }
-
-  const [events, total] = await Promise.all([
-    prisma.event.findMany({
-      where,
-      include: {
-        organizer: { select: { id: true, fullName: true, courseOrDept: true, trustScore: true, avatarUrl: true } },
-        business: { select: { name: true, slug: true, logo: true } },
-        spot: { select: { name: true } },
-        _count: { select: { rsvps: true } },
-      },
-      orderBy: { startsAt: 'asc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.event.count({ where }),
-  ]);
+  // Approved upcoming events are shared by everyone, so the list and count
+  // are cached and invalidated when an event is created, edited, or reviewed.
+  const { events, total } = await getCachedEventsPage({
+    type: activeType,
+    page,
+    limit,
+  });
 
   const totalPages = Math.ceil(total / limit);
   const hasNextPage = page < totalPages;

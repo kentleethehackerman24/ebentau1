@@ -1,4 +1,4 @@
-import prisma from '@/lib/prisma';
+import { getCachedCategories, getCachedNeedsPage } from '@/lib/cached-queries';
 import Link from 'next/link';
 import { sanitizeSearchQuery } from '@/lib/profanity';
 import { MessageSquare, PlusCircle, ArrowRight, ChevronLeft, ChevronRight, Search } from 'lucide-react';
@@ -21,48 +21,23 @@ export default async function NeedsBoardPage({
   const params = await searchParams;
   const activeCategory = params.category || 'All';
   const searchQuery = sanitizeSearchQuery(params.q || '');
-  const page = parseInt(params.page || '1');
+  const page = Math.max(parseInt(params.page || '1') || 1, 1);
   const limit = 20;
 
-  // Fetch categories
-  const dbCategories = await prisma.category.findMany({
-    where: { type: 'NEED' },
-    orderBy: { name: 'asc' },
-    select: { id: true, name: true },
-  });
+  // Closed threads are private to their author and never appear on the board.
+  // Categories and open threads are shared and cached; mutations invalidate
+  // the relevant tags.
+  const [dbCategories, { threads, total }] = await Promise.all([
+    getCachedCategories('NEED'),
+    getCachedNeedsPage({
+      category: activeCategory,
+      q: searchQuery,
+      page,
+      limit,
+    }),
+  ]);
 
   const CATEGORIES = ['All', ...dbCategories.map(c => c.name)];
-
-  // Closed threads are private to their author and never appear on the board.
-  const where: any = { status: 'OPEN' };
-
-  if (activeCategory !== 'All') {
-    where.category = { name: activeCategory };
-  }
-
-  if (searchQuery) {
-    where.OR = [
-      { title: { contains: searchQuery, mode: 'insensitive' } },
-      { body: { contains: searchQuery, mode: 'insensitive' } },
-    ];
-  }
-
-  const [threads, total] = await Promise.all([
-    prisma.needThread.findMany({
-      where,
-      include: {
-        author: { select: { id: true, fullName: true, courseOrDept: true, trustScore: true, avatarUrl: true } },
-        category: { select: { name: true } },
-        comments: { select: { id: true, isProposal: true } },
-        _count: { select: { comments: true } },
-        media: { select: { url: true, kind: true }, orderBy: { order: 'asc' }, take: 1 },
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * 20,
-      take: 20,
-    }),
-    prisma.needThread.count({ where }),
-  ]);
 
   const totalPages = Math.ceil(total / limit);
   const hasNextPage = page < totalPages;

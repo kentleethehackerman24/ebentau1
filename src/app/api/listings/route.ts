@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 const optionalCuid = z.preprocess(
@@ -164,6 +165,7 @@ export async function POST(request: NextRequest) {
         media: true,
       },
     });
+    revalidatePlatform('listings');
 
     // Tell every admin there is a listing waiting for review.
     if (!isAdmin) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -65,6 +66,7 @@ export async function PATCH(
         ...(active === undefined ? {} : { active }),
       },
     });
+    revalidatePlatform('hazards');
 
     await prisma.auditLog.create({
       data: {
@@ -103,6 +105,7 @@ export async function DELETE(
     }
 
     await prisma.hazardSpot.delete({ where: { id } });
+    revalidatePlatform('hazards');
     await prisma.auditLog.create({
       data: {
         actorId: (session.user as any).id,

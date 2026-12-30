@@ -108,7 +108,7 @@ export function BuyBox({
     if (!res.ok) throw new Error(data.error || 'Could not add this item to your cart');
 
     setInCart(true);
-    router.refresh();
+    window.dispatchEvent(new Event('cart:changed'));
     return true;
   };
 

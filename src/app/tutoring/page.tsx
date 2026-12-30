@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { auth } from '@/auth';
+import { getCachedApprovedTutors } from '@/lib/cached-queries';
 import Link from 'next/link';
 import { GraduationCap, Clock, Star, MapPin, BookOpen, MessageSquare } from 'lucide-react';
 import MyTutorProfile from '@/components/tutoring/MyTutorProfile';
@@ -9,18 +10,12 @@ const TABS = ['Find Tutors', 'Schedule', 'Become a Tutor'];
 export default async function TutoringPage() {
   const session = await auth();
   const userId = session?.user ? (session.user as any).id : null;
-  const myTutor = userId
-    ? await prisma.tutorProfile.findUnique({ where: { userId }, select: { id: true } })
-    : null;
-
-  const tutors = await prisma.tutorProfile.findMany({
-    where: { status: 'APPROVED' },
-    include: {
-      user: { select: { id: true, fullName: true, courseOrDept: true, trustScore: true, avatarUrl: true } },
-      availability: true,
-    },
-    take: 20,
-  });
+  const [myTutor, tutors] = await Promise.all([
+    userId
+      ? prisma.tutorProfile.findUnique({ where: { userId }, select: { id: true } })
+      : Promise.resolve(null),
+    getCachedApprovedTutors(20),
+  ]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">

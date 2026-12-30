@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -55,6 +56,7 @@ export async function PATCH(request: NextRequest) {
       },
       include: { availability: true },
     });
+    revalidatePlatform('tutors');
 
     await prisma.auditLog.create({
       data: {
@@ -84,6 +86,7 @@ export async function DELETE() {
     if (!existing) return NextResponse.json({ error: 'Tutor profile not found' }, { status: 404 });
 
     await prisma.tutorProfile.delete({ where: { id: existing.id } });
+    revalidatePlatform('tutors');
 
     await prisma.auditLog.create({
       data: {

@@ -74,10 +74,19 @@ const FEATURED_PRODUCTS = [
   },
 ];
 
-export const dynamic = 'force-dynamic';
+// Cache the public landing page at the CDN edge and refresh it in the
+// background. It has no per-user data, so every visitor can share one copy.
+export const revalidate = 60;
 
 export default async function HomePage() {
-  const publishedEvents = await getPublishedEvents(4);
+  let publishedEvents: Awaited<ReturnType<typeof getPublishedEvents>> = [];
+  try {
+    publishedEvents = await getPublishedEvents(4);
+  } catch (error) {
+    // Keep the landing page buildable even if the database is unreachable
+    // during a build; the next revalidation will pick up events.
+    console.error('Home: failed to load upcoming events', error);
+  }
   const slideEvents = toHomeEvents(publishedEvents);
 
   return (
@@ -215,6 +224,8 @@ export default async function HomePage() {
                   <img
                     src={prod.imageUrl}
                     alt={prod.title}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-44 object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <Link

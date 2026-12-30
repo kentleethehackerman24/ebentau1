@@ -1,12 +1,14 @@
-import prisma from '@/lib/prisma';
 import { ShieldCheck } from 'lucide-react';
 import SafeMapExplorer, {
   type SafeMapHazard,
   type SafeMapSpot,
 } from '@/components/safe-map/SafeMapExplorer';
 import { DEFAULT_SAFE_SPOTS } from '@/lib/safe-spots';
+import { getCachedSafeMap } from '@/lib/cached-queries';
 
-export const dynamic = 'force-dynamic';
+// The map data is the same for everyone; cache it with tag invalidation from
+// the admin safe-spot/hazard routes.
+export const revalidate = 30;
 
 type SpotRow = {
   id: string;
@@ -33,16 +35,9 @@ export default async function SafeMapPage() {
   let spots: SpotRow[] = [];
   let hazardRows: HazardRow[] = [];
   try {
-    [spots, hazardRows] = await Promise.all([
-      prisma.safeSpot.findMany({
-        where: { active: true },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.hazardSpot.findMany({
-        where: { active: true },
-        orderBy: { name: 'asc' },
-      }),
-    ]);
+    const data = await getCachedSafeMap();
+    spots = data.spots;
+    hazardRows = data.hazards;
   } catch (error) {
     // If the database has not been migrated yet (missing pin columns or the
     // HazardSpot table), still render the canonical map instead of a 500.

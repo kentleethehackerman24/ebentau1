@@ -1,10 +1,17 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
-import NotificationBell from './NotificationBell';
+
+// Only signed-in, verified members see the bell, so its notification rendering
+// code is loaded on demand instead of shipping on every public page.
+const NotificationBell = dynamic(() => import('./NotificationBell'), {
+  ssr: false,
+  loading: () => <div className="hidden sm:block w-10 h-10" aria-hidden="true" />,
+});
 import {
   ShoppingBag,
   Sparkles,
@@ -148,14 +155,15 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Live cart count.
+  // Live cart count. Loaded on sign-in and refreshed through cart:changed, so
+  // ordinary page navigation no longer fires an extra API request per route.
   useEffect(() => {
+    if (!isLoggedIn) {
+      setCartCount(0);
+      return;
+    }
     let cancelled = false;
     const loadCart = async () => {
-      if (!isLoggedIn) {
-        setCartCount(0);
-        return;
-      }
       try {
         const res = await fetch('/api/cart');
         if (!res.ok) return;
@@ -170,12 +178,16 @@ export default function Navbar() {
       }
     };
     loadCart();
+    const onChanged = () => { void loadCart(); };
+    window.addEventListener('cart:changed', onChanged);
     return () => {
       cancelled = true;
+      window.removeEventListener('cart:changed', onChanged);
     };
-  }, [isLoggedIn, pathname]);
+  }, [isLoggedIn]);
 
-  // Unread notification indicator.
+  // Unread notification indicator. Refreshed by notifications:changed and on
+  // sign-in instead of on every navigation.
   useEffect(() => {
     if (!isLoggedIn || userStatus !== 'VERIFIED') {
       setHasUnreadNotifications(false);
@@ -195,13 +207,13 @@ export default function Navbar() {
       }
     };
     checkUnread();
-    const onChanged = () => checkUnread();
+    const onChanged = () => { void checkUnread(); };
     window.addEventListener('notifications:changed', onChanged);
     return () => {
       cancelled = true;
       window.removeEventListener('notifications:changed', onChanged);
     };
-  }, [isLoggedIn, userStatus, pathname]);
+  }, [isLoggedIn, userStatus]);
 
   // Lock body scroll while the mobile drawer is open.
   useEffect(() => {
@@ -557,6 +569,7 @@ export default function Navbar() {
                       <Link
                         key={item.href}
                         href={item.href}
+                        prefetch={false}
                         className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-[15px] font-semibold transition-all duration-200 hover:translate-x-1 hover:shadow-sm ${
                           active
                             ? 'bg-[#f0fdf4] text-[#15803d]'
@@ -572,6 +585,7 @@ export default function Navbar() {
 
                 <Link
                   href="/notifications"
+                  prefetch={false}
                   className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-[15px] font-semibold transition-all duration-200 hover:translate-x-1 hover:shadow-sm ${
                     pathname.startsWith('/notifications')
                       ? 'bg-[#f0fdf4] text-[#15803d]'
@@ -595,6 +609,7 @@ export default function Navbar() {
                 {isAdmin && (
                   <Link
                     href="/admin"
+                    prefetch={false}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-[15px] font-semibold transition-all duration-200 hover:translate-x-1 hover:shadow-sm ${
                       pathname.startsWith('/admin')
                         ? 'bg-amber-100 text-amber-800'
@@ -614,6 +629,7 @@ export default function Navbar() {
                     <Link
                       key={item.href}
                       href={item.href}
+                      prefetch={false}
                       className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[15px] font-medium text-[#4b7a5e] hover:bg-[#f7fdf9] hover:text-[#0c1f13] transition-all duration-200 hover:translate-x-1 hover:shadow-sm"
                     >
                       <item.icon className="w-5 h-5 text-[#7ba58c]" />
@@ -622,6 +638,7 @@ export default function Navbar() {
                   ))}
                   <Link
                     href="/assistant"
+                    prefetch={false}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[15px] font-medium text-[#16a34a] hover:bg-[#f0fdf4] transition-all duration-200 hover:translate-x-1 hover:shadow-sm"
                   >
                     <Sparkles className="w-5 h-5" />
@@ -633,12 +650,14 @@ export default function Navbar() {
               <div className="space-y-2 pt-1">
                 <Link
                   href="/login"
+                  prefetch={false}
                   className="block px-3 py-2.5 rounded-lg text-[15px] font-semibold text-[#15803d] text-center border border-[#bbf7d0] hover:bg-[#f0fdf4] transition-colors"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/register"
+                  prefetch={false}
                   className="block px-3 py-2.5 rounded-lg text-[15px] font-semibold bg-[#16a34a] text-white text-center hover:bg-[#15803d] transition-colors"
                 >
                   Register
@@ -647,6 +666,7 @@ export default function Navbar() {
             ) : (
               <Link
                 href="/pending-approval"
+                prefetch={false}
                 className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[15px] font-semibold text-amber-700 bg-amber-50"
               >
                 <ShieldCheck className="w-5 h-5" />

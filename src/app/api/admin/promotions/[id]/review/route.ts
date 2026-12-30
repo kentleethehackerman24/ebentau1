@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -54,6 +55,7 @@ export async function POST(
       },
       select: { id: true, status: true },
     });
+    revalidatePlatform('promotions');
 
     const trimmedReason = reason?.trim();
     await prisma.notification.create({

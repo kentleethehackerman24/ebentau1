@@ -1,13 +1,8 @@
+import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import type { HomeEvent } from '@/components/home/EventSlideshow';
 
-/**
- * Events that members can see: an admin has approved them and they have not
- * ended yet. An event that has already started but is still running stays
- * published, so approving/creating an event never makes it vanish from the
- * calendar or the home-page slideshow.
- */
-export async function getPublishedEvents(take = 4) {
+async function fetchPublishedEvents(take: number) {
   return prisma.event.findMany({
     where: {
       status: 'APPROVED',
@@ -20,6 +15,29 @@ export async function getPublishedEvents(take = 4) {
     orderBy: { startsAt: 'asc' },
     take,
   });
+}
+
+const cachedPublishedEvents = unstable_cache(fetchPublishedEvents, ['published-events'], {
+  revalidate: 30,
+  tags: ['events'],
+});
+
+/**
+ * Events that members can see: an admin has approved them and they have not
+ * ended yet. An event that has already started but is still running stays
+ * published, so approving/creating an event never makes it vanish from the
+ * calendar or the home-page slideshow.
+ */
+export async function getPublishedEvents(take = 4) {
+  const events = await cachedPublishedEvents(take);
+  // unstable_cache stores JSON, so restore Date fields for callers.
+  return events.map((event) => ({
+    ...event,
+    startsAt: new Date(event.startsAt),
+    endsAt: event.endsAt ? new Date(event.endsAt) : null,
+    createdAt: new Date(event.createdAt),
+    updatedAt: new Date(event.updatedAt),
+  }));
 }
 
 export function toHomeEvents(

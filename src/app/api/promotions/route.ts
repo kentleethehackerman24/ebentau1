@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 import crypto from 'crypto';
 import sharp from 'sharp';
@@ -203,6 +204,7 @@ export async function POST(request: NextRequest) {
         owner: { select: { fullName: true, courseOrDept: true, trustScore: true } },
       },
     });
+    revalidatePlatform('promotions');
 
     if (!isAdmin) {
       const admins = await prisma.user.findMany({

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -47,6 +48,7 @@ export async function POST(
       data: { status },
       select: { id: true, status: true },
     });
+    revalidatePlatform('tutors');
 
     await prisma.notification.create({
       data: {

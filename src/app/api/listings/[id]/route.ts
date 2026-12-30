@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { revalidatePlatform } from '@/lib/cached';
 import { z } from 'zod';
 
 const optionalCuid = z.preprocess(
@@ -199,6 +200,7 @@ export async function PUT(
         media: true,
       },
     });
+    revalidatePlatform('listings');
 
     // Re-submitted edits go back into the admin review queue.
     if (!isAdmin && (needsReview || resubmitted)) {
@@ -321,6 +323,7 @@ export async function DELETE(
       where: { id },
       data: { status: 'REMOVED' },
     });
+    revalidatePlatform('listings');
 
     // Audit log
     await prisma.auditLog.create({
