@@ -4,7 +4,6 @@ import { prisma } from '@/lib/prisma';
 import { maskProfanity } from '@/lib/profanity';
 import {
   classifyAssistantRequest,
-  containsCodeAnswer,
   redactSensitiveText,
 } from '@/lib/assistant-guardrails';
 
@@ -42,27 +41,13 @@ export async function GET() {
     const raw = chat.messagesJson as unknown;
     if (!Array.isArray(raw)) continue;
 
-    // Hide exchanges from before the scope guard was added. Old coding,
-    // academic, or general-knowledge answers must not reappear in the chat.
+    // Hide exchanges that are now out of scope or unsafe.
     const userTurn = raw.find(
       (item: any) => item?.role === 'user' && typeof item.content === 'string'
     ) as { content: string } | undefined;
-    const assistantTurn = raw.find(
-      (item: any) => item?.role === 'assistant' && typeof item.content === 'string'
-    ) as { content: string } | undefined;
     if (userTurn) {
       const guardrail = classifyAssistantRequest(userTurn.content, []);
-      const isHardBlocked =
-        guardrail.category === 'coding' ||
-        guardrail.category === 'academic' ||
-        guardrail.category === 'general-knowledge' ||
-        guardrail.category === 'security';
-      if (
-        isHardBlocked ||
-        (assistantTurn && containsCodeAnswer(assistantTurn.content))
-      ) {
-        continue;
-      }
+      if (!guardrail.allowed) continue;
     }
 
     raw.forEach((item: any, index: number) => {
@@ -72,7 +57,6 @@ export async function GET() {
       // emails, or phone numbers after the fact.
       const content = maskProfanity(redactSensitiveText(item.content)).slice(0, 8000);
       if (!content.trim()) return;
-      if (item.role === 'assistant' && containsCodeAnswer(content)) return;
       messages.push({
         id: `${chat.id}-${index}`,
         role: item.role,

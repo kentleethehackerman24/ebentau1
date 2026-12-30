@@ -52,7 +52,7 @@ const SUGGESTED_PROMPTS = [
   'What can I sell on e-benTAU?',
   'How do I meet a seller safely?',
   'Show me the calculators for sale',
-  'How does cash at meetup work?',
+  'How does escrow payment work?',
   'How do I report a scam?',
   'What is my trust score?',
   'Find me a tutor for Math',
@@ -342,7 +342,7 @@ export default function AssistantPage() {
             </div>
           </div>
           <p className="text-sm text-[#4b7a5e] dark:text-[#9dbfae] mb-4">
-            The assistant only answers questions about e-benTAU: features, marketplace, tutoring, Safe Meetups, payments, and policies. It cannot answer homework, coding, or general-knowledge questions.
+            Sign in to chat with the e-benTAU assistant. It can help with marketplace, orders, payments, Safe Meetups, tutoring, Needs Board, events, and policies. It cannot help with homework, coding, or unrelated questions.
           </p>
           <div className="flex gap-2">
             <a href="/login" className="flex-1 px-4 py-2.5 rounded-xl bg-[#16a34a] text-white font-semibold text-sm text-center hover:bg-[#15803d] transition-colors">
@@ -369,7 +369,7 @@ export default function AssistantPage() {
               </div>
               <div>
                 <h3 className="font-display text-base sm:text-lg font-bold text-[#0c1f13] dark:text-[#e8f3ec]">AI Campus Assistant</h3>
-                <p className="text-[11px] sm:text-xs text-[#4b7a5e] dark:text-[#9dbfae]">e-benTAU help only · no homework or code answers</p>
+                <p className="text-[11px] sm:text-xs text-[#4b7a5e] dark:text-[#9dbfae]">e-benTAU help only · no homework, coding, or unrelated questions</p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -564,7 +564,7 @@ export default function AssistantPage() {
                     handleSend();
                   }
                 }}
-                placeholder="Ask about e-benTAU features, orders, or policies..."
+                placeholder="Ask about e-benTAU features, orders, payments, or policies..."
                 rows={1}
                 maxLength={2000}
                 className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 rounded-xl border border-[#bbf7d0] dark:border-[#26432f] bg-white dark:bg-[#1b3023] text-base sm:text-sm text-[#0c1f13] dark:text-[#e8f3ec] placeholder:text-[#7ba58c] dark:placeholder:text-[#7aa98d] resize-none focus:outline-none focus:ring-2 focus:ring-[#16a34a]/30 focus:border-[#16a34a] max-h-24"
@@ -579,7 +579,7 @@ export default function AssistantPage() {
               </button>
             </form>
             <p className="mt-2 text-center text-[10px] leading-relaxed text-[#4b7a5e] dark:text-[#9dbfae]">
-              e-benTAU topics only. I cannot answer homework, coding, or general-knowledge questions.{' '}
+              e-benTAU topics only. I cannot answer homework, coding, or unrelated questions. Don&apos;t share passwords or private information.{' '}
               <a href="/policies/academic-integrity" className="underline hover:text-[#16a34a] dark:hover:text-[#4ade80]">Academic Integrity</a>
             </p>
           </div>
